@@ -83,7 +83,7 @@ func (r *queryResolver) ProgrammeQuotas(ctx context.Context, studyYear int) ([]*
 }
 
 // BigCourseOverview is the resolver for the bigCourseOverview field.
-func (r *queryResolver) BigCourseOverview(ctx context.Context, studyYear int) (*model.BigCourseOverview, error) {
+func (r *queryResolver) BigCourseOverview(ctx context.Context, studyYear int, _ *model.Term) (*model.BigCourseOverview, error) {
 	actor := principal.From(ctx)
 
 	overview, err := r.Staffing.BigCourseOverview(ctx, actor, studyYear)

@@ -48,7 +48,7 @@ type QueryResolver interface {
 	TeachingLoad(ctx context.Context, semester string) ([]*model.ProgrammeTeachingLoad, error)
 	StudyYearLoad(ctx context.Context, studyYear int) ([]*model.ProgrammeStudyYearLoad, error)
 	ProgrammeQuotas(ctx context.Context, studyYear int) ([]*model.ProgrammeQuota, error)
-	BigCourseOverview(ctx context.Context, studyYear int) (*model.BigCourseOverview, error)
+	BigCourseOverview(ctx context.Context, studyYear int, term *model.Term) (*model.BigCourseOverview, error)
 	CourseInstances(ctx context.Context, semester string, programme *string, module *string, foreignHome *bool, degree *domain.Degree) ([]*model.CourseInstance, error)
 	CourseInstance(ctx context.Context, id string) (*model.CourseInstance, error)
 	MyNotificationSubscriptions(ctx context.Context) ([]*model.NotificationSubscription, error)
@@ -298,6 +298,14 @@ func (ec *executionContext) field_Query_bigCourseOverview_args(ctx context.Conte
 		return nil, err
 	}
 	args["studyYear"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "term",
+		func(ctx context.Context, v any) (*model.Term, error) {
+			return ec.unmarshalOTerm2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTerm(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["term"] = arg1
 	return args, nil
 }
 
@@ -2260,7 +2268,7 @@ func (ec *executionContext) _Query_bigCourseOverview(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().BigCourseOverview(ctx, fc.Args["studyYear"].(int))
+			return ec.Resolvers.Query().BigCourseOverview(ctx, fc.Args["studyYear"].(int), fc.Args["term"].(*model.Term))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.BigCourseOverview) graphql.Marshaler {

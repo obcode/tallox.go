@@ -186,9 +186,12 @@ type ComplexityRoot struct {
 	}
 
 	BigCourseOverview struct {
-		Provisional func(childComplexity int) int
-		Rows        func(childComplexity int) int
-		StudyYear   func(childComplexity int) int
+		Provisional   func(childComplexity int) int
+		Rows          func(childComplexity int) int
+		StudyYear     func(childComplexity int) int
+		SummerPlanned func(childComplexity int) int
+		Term          func(childComplexity int) int
+		WinterPlanned func(childComplexity int) int
 	}
 
 	BigCourseRow struct {
@@ -642,7 +645,7 @@ type ComplexityRoot struct {
 		AssignedTeachingHours       func(childComplexity int, semester string, person *string) int
 		AssignmentConfirmations     func(childComplexity int, semester string) int
 		Assignments                 func(childComplexity int, semester string, programme *string, module *string, instance *string, person *string) int
-		BigCourseOverview           func(childComplexity int, studyYear int) int
+		BigCourseOverview           func(childComplexity int, studyYear int, term *model.Term) int
 		BuildInfo                   func(childComplexity int) int
 		CompetenceMemberStatus      func(childComplexity int, subjectGroup string) int
 		Competences                 func(childComplexity int, module *string, subjectGroup *string, person *string, teacher *string) int
@@ -1512,6 +1515,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BigCourseOverview.StudyYear(childComplexity), true
+	case "BigCourseOverview.summerPlanned":
+		if e.ComplexityRoot.BigCourseOverview.SummerPlanned == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BigCourseOverview.SummerPlanned(childComplexity), true
+	case "BigCourseOverview.term":
+		if e.ComplexityRoot.BigCourseOverview.Term == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BigCourseOverview.Term(childComplexity), true
+	case "BigCourseOverview.winterPlanned":
+		if e.ComplexityRoot.BigCourseOverview.WinterPlanned == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BigCourseOverview.WinterPlanned(childComplexity), true
 
 	case "BigCourseRow.actual":
 		if e.ComplexityRoot.BigCourseRow.Actual == nil {
@@ -3995,7 +4016,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.BigCourseOverview(childComplexity, args["studyYear"].(int)), true
+		return e.ComplexityRoot.Query.BigCourseOverview(childComplexity, args["studyYear"].(int), args["term"].(*model.Term)), true
 	case "Query.buildInfo":
 		if e.ComplexityRoot.Query.BuildInfo == nil {
 			break
@@ -7950,10 +7971,22 @@ type BigCourseOverview {
   "The year the study year's winter semester starts in: ` + "`" + `2026` + "`" + ` for 2026-WS and 2027-SS."
   studyYear: Int!
   """
-  True while either semester has not reached ` + "`" + `ASSIGNMENT` + "`" + `: the figures stand on a planning that is
-  still being made, and a target not met yet is no finding.
+  The basis asked for: ` + "`" + `null` + "`" + ` for the whole study year, the average of both semesters; ` + "`" + `WS` + "`" + ` or
+  ` + "`" + `SS` + "`" + ` for that semester alone.
+  """
+  term: Term
+  """
+  True while a semester of the basis has not reached ` + "`" + `ASSIGNMENT` + "`" + `: the figures stand on a planning
+  that is still being made, and a target not met yet is no finding.
   """
   provisional: Boolean!
+  """
+  Whether the winter semester of the study year has any course instance planned. ` + "`" + `false` + "`" + ` means
+  the whole-year figures miss a semester; a client can then suggest ` + "`" + `term: SS` + "`" + `.
+  """
+  winterPlanned: Boolean!
+  "The same for the summer semester."
+  summerPlanned: Boolean!
   "One row per professor, by name. Whose rows you get: see ` + "`" + `bigCourseOverview` + "`" + `."
   rows: [BigCourseRow!]!
 }
@@ -7967,13 +8000,16 @@ type BigCourseRow {
   professor: Assignee!
   "The subject groups the professor is a member of, by code. Empty without an account."
   subjectGroups: [SubjectGroupRef!]!
-  "Teaching hours a week assigned in the winter semester."
+  "Teaching hours a week assigned in the winter semester; 0 when the basis is ` + "`" + `SS` + "`" + `."
   winterHours: Float!
-  "The same for the summer semester."
+  "The same for the summer semester; 0 when the basis is ` + "`" + `WS` + "`" + `."
   summerHours: Float!
-  "The mean of the two."
+  "The mean of the two; with a ` + "`" + `term` + "`" + `, that semester's hours."
   averageHours: Float!
-  "How many big courses the rule asks for: 2 from 20 hours on average, 1 from 10, else 0."
+  """
+  How many big courses the rule asks for: 2 from 20 hours on average, 1 from 10, else 0. With a
+  ` + "`" + `term` + "`" + `, the same thresholds applied to that semester's hours.
+  """
   target: Int!
   "How many big courses were counted: the length of ` + "`" + `courses` + "`" + `."
   actual: Int!
@@ -7987,9 +8023,11 @@ type BigCourseRow {
 One big course: one module in one programme in one semester, across that programme's cohorts of
 it. Held in the winter and again in the summer, or in two programmes, it is two courses.
 
-Big means compulsory in the programme or in a basket other than the FWP electives, and either at
-least 6 hours of it held by the professor, or the whole cohort reached (a single cohort, or a
-lecture held once for all) with the professor holding the lecture.
+Big means compulsory in the programme or in a basket other than the FWP electives, not a seminar
+(neither a module of course type ` + "`" + `SEMINAR` + "`" + ` nor one where the professor holds only seminar parts),
+and either at least 6 hours of it held by the professor, or the whole cohort reached (a single
+cohort, or a lecture held once for all) with the professor holding the lecture. Seminars and FWP
+electives still count towards the hours.
 """
 type BigCourse {
   "Four digits, a hyphen and SS or WS."
@@ -8004,6 +8042,14 @@ type BigCourse {
   teachingHours: Float!
   "Why it counts as big."
   reason: BigCourseReason!
+}
+
+"A term: the winter or the summer semester, as in a semester code."
+enum Term {
+  "The winter semester, ` + "`" + `2026-WS` + "`" + `."
+  WS
+  "The summer semester, ` + "`" + `2027-SS` + "`" + `."
+  SS
 }
 
 "Why a course counts as big."
@@ -8028,6 +8074,9 @@ extend type Query {
   """
   The big-course overview of a study year.
 
+  The professors are those of this faculty: whose examination-office record names it, or names no
+  faculty at all and who are colleagues here (an account holding LECTURER or a subject group).
+
   Every professor's row for the dean's office and for the leads of a subject group or a programme,
   in the browser or with a full-reach token — already during the planning. Everybody else, and
   every plain token, gets their own row only; not an error, the same way ` + "`" + `assignedTeachingHours` + "`" + `
@@ -8036,6 +8085,11 @@ extend type Query {
   bigCourseOverview(
     "The year the study year's winter semester starts in: ` + "`" + `2026` + "`" + ` for 2026-WS and 2027-SS."
     studyYear: Int!
+    """
+    One semester of the study year as the basis instead of both: its hours and its big courses
+    only, the same thresholds. Omitted or ` + "`" + `null` + "`" + `: the whole study year.
+    """
+    term: Term
   ): BigCourseOverview! @scope(area: PLANNING, verb: READ)
 }
 `, BuiltIn: false},
@@ -12147,8 +12201,14 @@ func (ec *executionContext) childFields_BigCourseOverview(ctx context.Context, f
 	switch field.Name {
 	case "studyYear":
 		return ec.fieldContext_BigCourseOverview_studyYear(ctx, field)
+	case "term":
+		return ec.fieldContext_BigCourseOverview_term(ctx, field)
 	case "provisional":
 		return ec.fieldContext_BigCourseOverview_provisional(ctx, field)
+	case "winterPlanned":
+		return ec.fieldContext_BigCourseOverview_winterPlanned(ctx, field)
+	case "summerPlanned":
+		return ec.fieldContext_BigCourseOverview_summerPlanned(ctx, field)
 	case "rows":
 		return ec.fieldContext_BigCourseOverview_rows(ctx, field)
 	}

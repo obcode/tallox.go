@@ -194,6 +194,29 @@ func (ec *executionContext) fieldContext_BigCourseOverview_studyYear(_ context.C
 	return graphql.NewScalarFieldContext("BigCourseOverview", field, false, false, "Int")
 }
 
+func (ec *executionContext) _BigCourseOverview_term(ctx context.Context, field graphql.CollectedField, obj *model.BigCourseOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BigCourseOverview_term(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Term, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Term) graphql.Marshaler {
+			return ec.marshalOTerm2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTerm(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BigCourseOverview_term(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BigCourseOverview", field, false, false, "Term")
+}
+
 func (ec *executionContext) _BigCourseOverview_provisional(ctx context.Context, field graphql.CollectedField, obj *model.BigCourseOverview) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -214,6 +237,52 @@ func (ec *executionContext) _BigCourseOverview_provisional(ctx context.Context, 
 	)
 }
 func (ec *executionContext) fieldContext_BigCourseOverview_provisional(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BigCourseOverview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _BigCourseOverview_winterPlanned(ctx context.Context, field graphql.CollectedField, obj *model.BigCourseOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BigCourseOverview_winterPlanned(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WinterPlanned, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BigCourseOverview_winterPlanned(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BigCourseOverview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _BigCourseOverview_summerPlanned(ctx context.Context, field graphql.CollectedField, obj *model.BigCourseOverview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BigCourseOverview_summerPlanned(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SummerPlanned, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BigCourseOverview_summerPlanned(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BigCourseOverview", field, false, false, "Boolean")
 }
 
@@ -1327,8 +1396,23 @@ func (ec *executionContext) _BigCourseOverview(ctx context.Context, sel ast.Sele
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "term":
+			out.Values[i] = ec._BigCourseOverview_term(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "provisional":
 			out.Values[i] = ec._BigCourseOverview_provisional(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "winterPlanned":
+			out.Values[i] = ec._BigCourseOverview_winterPlanned(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "summerPlanned":
+			out.Values[i] = ec._BigCourseOverview_summerPlanned(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -1875,6 +1959,22 @@ func (ec *executionContext) marshalOProgrammeQuota2ᚖgithubᚗcomᚋobcodeᚋta
 		return graphql.Null
 	}
 	return ec._ProgrammeQuota(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOTerm2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTerm(ctx context.Context, v any) (*model.Term, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.Term)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTerm2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTerm(ctx context.Context, sel ast.SelectionSet, v *model.Term) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 // endregion ***************************** type.gotpl *****************************

@@ -10,12 +10,13 @@ import (
 
 // BigCourseRoster lists the professors of a study year the filter allows — see
 // db/queries/big_courses.sql for who counts as one and why this sum over assignments may exist.
-func (a *Assignments) BigCourseRoster(ctx context.Context, winter, summer string,
+func (a *Assignments) BigCourseRoster(ctx context.Context, read domain.BigCourseRead,
 	filter policy.BigCourseFilter,
 ) ([]domain.BigCourseProfessor, error) {
 	rows, err := New(a.pool).BigCourseRoster(ctx, BigCourseRosterParams{
-		Winter:  winter,
-		Summer:  summer,
+		Winter:  read.Winter,
+		Summer:  read.Summer,
+		Faculty: read.Faculty,
 		Scope:   string(filter.Scope),
 		OwnerID: filter.OwnerID,
 	})
@@ -47,12 +48,13 @@ func (a *Assignments) BigCourseRoster(ctx context.Context, winter, summer string
 
 // BigCourseHoldings lists what the professors the filter allows hold in a study year, one entry
 // per semester, module and programme.
-func (a *Assignments) BigCourseHoldings(ctx context.Context, winter, summer string,
+func (a *Assignments) BigCourseHoldings(ctx context.Context, read domain.BigCourseRead,
 	filter policy.BigCourseFilter,
 ) ([]domain.BigCourseHolding, error) {
 	rows, err := New(a.pool).BigCourseHoldings(ctx, BigCourseHoldingsParams{
-		Winter:  winter,
-		Summer:  summer,
+		Winter:  read.Winter,
+		Summer:  read.Summer,
+		Faculty: read.Faculty,
 		Scope:   string(filter.Scope),
 		OwnerID: filter.OwnerID,
 	})
@@ -81,4 +83,13 @@ func (a *Assignments) BigCourseHoldings(ctx context.Context, winter, summer stri
 		})
 	}
 	return out, nil
+}
+
+// SemesterHasInstances says whether any course instance is declared in a semester.
+func (a *Assignments) SemesterHasInstances(ctx context.Context, code string) (bool, error) {
+	planned, err := New(a.pool).SemesterHasInstances(ctx, code)
+	if err != nil {
+		return false, fmt.Errorf("cannot read whether %s is planned: %w", code, err)
+	}
+	return planned, nil
 }

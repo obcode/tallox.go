@@ -381,9 +381,11 @@ type AssignmentConfirmation struct {
 // One big course: one module in one programme in one semester, across that programme's cohorts of
 // it. Held in the winter and again in the summer, or in two programmes, it is two courses.
 //
-// Big means compulsory in the programme or in a basket other than the FWP electives, and either at
-// least 6 hours of it held by the professor, or the whole cohort reached (a single cohort, or a
-// lecture held once for all) with the professor holding the lecture.
+// Big means compulsory in the programme or in a basket other than the FWP electives, not a seminar
+// (neither a module of course type `SEMINAR` nor one where the professor holds only seminar parts),
+// and either at least 6 hours of it held by the professor, or the whole cohort reached (a single
+// cohort, or a lecture held once for all) with the professor holding the lecture. Seminars and FWP
+// electives still count towards the hours.
 type BigCourse struct {
 	// Four digits, a hyphen and SS or WS.
 	Semester string `json:"semester"`
@@ -409,9 +411,17 @@ type BigCourse struct {
 type BigCourseOverview struct {
 	// The year the study year's winter semester starts in: `2026` for 2026-WS and 2027-SS.
 	StudyYear int `json:"studyYear"`
-	// True while either semester has not reached `ASSIGNMENT`: the figures stand on a planning that is
-	// still being made, and a target not met yet is no finding.
+	// The basis asked for: `null` for the whole study year, the average of both semesters; `WS` or
+	// `SS` for that semester alone.
+	Term *Term `json:"term,omitempty"`
+	// True while a semester of the basis has not reached `ASSIGNMENT`: the figures stand on a planning
+	// that is still being made, and a target not met yet is no finding.
 	Provisional bool `json:"provisional"`
+	// Whether the winter semester of the study year has any course instance planned. `false` means
+	// the whole-year figures miss a semester; a client can then suggest `term: SS`.
+	WinterPlanned bool `json:"winterPlanned"`
+	// The same for the summer semester.
+	SummerPlanned bool `json:"summerPlanned"`
 	// One row per professor, by name. Whose rows you get: see `bigCourseOverview`.
 	Rows []*BigCourseRow `json:"rows"`
 }
@@ -423,13 +433,14 @@ type BigCourseRow struct {
 	Professor *Assignee `json:"professor"`
 	// The subject groups the professor is a member of, by code. Empty without an account.
 	SubjectGroups []*SubjectGroupRef `json:"subjectGroups"`
-	// Teaching hours a week assigned in the winter semester.
+	// Teaching hours a week assigned in the winter semester; 0 when the basis is `SS`.
 	WinterHours float64 `json:"winterHours"`
-	// The same for the summer semester.
+	// The same for the summer semester; 0 when the basis is `WS`.
 	SummerHours float64 `json:"summerHours"`
-	// The mean of the two.
+	// The mean of the two; with a `term`, that semester's hours.
 	AverageHours float64 `json:"averageHours"`
-	// How many big courses the rule asks for: 2 from 20 hours on average, 1 from 10, else 0.
+	// How many big courses the rule asks for: 2 from 20 hours on average, 1 from 10, else 0. With a
+	// `term`, the same thresholds applied to that semester's hours.
 	Target int `json:"target"`
 	// How many big courses were counted: the length of `courses`.
 	Actual int `json:"actual"`
@@ -2819,6 +2830,64 @@ func (e *NotificationTargetSet) UnmarshalJSON(b []byte) error {
 }
 
 func (e NotificationTargetSet) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// A term: the winter or the summer semester, as in a semester code.
+type Term string
+
+const (
+	// The winter semester, `2026-WS`.
+	TermWs Term = "WS"
+	// The summer semester, `2027-SS`.
+	TermSs Term = "SS"
+)
+
+var AllTerm = []Term{
+	TermWs,
+	TermSs,
+}
+
+func (e Term) IsValid() bool {
+	switch e {
+	case TermWs, TermSs:
+		return true
+	}
+	return false
+}
+
+func (e Term) String() string {
+	return string(e)
+}
+
+func (e *Term) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = Term(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid Term", str)
+	}
+	return nil
+}
+
+func (e Term) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *Term) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e Term) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

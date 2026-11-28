@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -27,6 +28,16 @@ import (
 //     drawn against.
 //   - Professors only: neither honorary professors nor lecturers on contract.
 //
+// Refined with the faculty on 2026-11-28:
+//
+//   - Seminars are not big, like the FWP electives: neither a module the ZPA types as a seminar
+//     nor a course where the professor holds seminar parts only. Their hours still count.
+//   - Professors of this faculty only (OwnFaculty). One whose record names no faculty stays when
+//     they are a colleague here (an account with LECTURER or a subject group).
+//   - The overview can be read for one semester instead of the study year: that semester's hours
+//     and big courses, the same thresholds. A study year whose winter is not planned yet would
+//     otherwise halve everybody's average.
+//
 // The status is advice for the planning and blocks nothing.
 
 const (
@@ -37,6 +48,8 @@ const (
 	BigCourseLoadForOne = 10.0
 	// BigCourseLoadForTwo is the average teaching from which two big courses are the target.
 	BigCourseLoadForTwo = 20.0
+	// OwnFaculty is this faculty as the examination office's teacher records name it.
+	OwnFaculty = "FK07"
 )
 
 // BigCourseReason is why a course counts as big.
@@ -113,16 +126,28 @@ type BigCourseProfessor struct {
 	SubjectGroups []SubjectGroupRef
 }
 
-// BigCourseRow is one professor's study year.
+// BigCourseRow is one professor's study year, or one semester of it.
 type BigCourseRow struct {
 	BigCourseProfessor
+	// Term is the basis: empty for the study year, else the one semester read.
+	Term        Term
 	WinterHours float64
 	SummerHours float64
 	Courses     []BigCourse
 }
 
-// AverageHours is the mean of the two semesters.
-func (r BigCourseRow) AverageHours() float64 { return (r.WinterHours + r.SummerHours) / 2 }
+// AverageHours is the mean of the two semesters, or the one semester's hours when the row is
+// read for a term.
+func (r BigCourseRow) AverageHours() float64 {
+	switch r.Term {
+	case TermWinter:
+		return r.WinterHours
+	case TermSummer:
+		return r.SummerHours
+	default:
+		return (r.WinterHours + r.SummerHours) / 2
+	}
+}
 
 // Target is how many big courses the rule asks of this professor.
 func (r BigCourseRow) Target() int {
@@ -154,29 +179,51 @@ func (r BigCourseRow) Status() BigCourseStatus {
 // BigCourseOverview is a study year's overview.
 type BigCourseOverview struct {
 	StudyYear int
-	// Provisional is true while either semester of the study year has not reached the
-	// assignment: the figures then stand on a planning that is still being made.
+	// Term is the basis: empty for the study year, else the one semester read.
+	Term Term
+	// Provisional is true while a semester of the basis has not reached the assignment: the
+	// figures then stand on a planning that is still being made.
 	Provisional bool
-	Rows        []BigCourseRow
+	// WinterPlanned and SummerPlanned say whether the semester has any course instance at all.
+	WinterPlanned bool
+	SummerPlanned bool
+	Rows          []BigCourseRow
+}
+
+// BigCourseRead is what one overview reads: the semesters (one of them empty when the overview
+// is for a term) and the faculty whose professors are listed.
+type BigCourseRead struct {
+	Winter  string
+	Summer  string
+	Faculty string
 }
 
 // BigCourseStore is what the overview needs from persistence. Part of AssignmentStore.
 type BigCourseStore interface {
 	// BigCourseRoster lists the professors of the study year the filter allows.
-	BigCourseRoster(ctx context.Context, winter, summer string, filter policy.BigCourseFilter,
+	BigCourseRoster(ctx context.Context, read BigCourseRead, filter policy.BigCourseFilter,
 	) ([]BigCourseProfessor, error)
 	// BigCourseHoldings lists what they hold, one entry per semester, module and programme.
-	BigCourseHoldings(ctx context.Context, winter, summer string, filter policy.BigCourseFilter,
+	BigCourseHoldings(ctx context.Context, read BigCourseRead, filter policy.BigCourseFilter,
 	) ([]BigCourseHolding, error)
+	// SemesterHasInstances says whether any course instance is declared in the semester.
+	SemesterHasInstances(ctx context.Context, code string) (bool, error)
 }
+
+// ErrUnknownTerm is a term that is neither the winter nor the summer.
+var ErrUnknownTerm = errors.New("a term is WS or SS")
 
 // BigCourseOverview builds the overview of one study year for this actor: every professor for the
 // dean's office and the leads, one's own row for everybody else (policy.BigCourseVisibility).
+// With a term, of that semester alone; an empty term means the whole study year.
 func (s *AssignmentService) BigCourseOverview(ctx context.Context, actor principal.Actor,
-	studyYear int,
+	studyYear int, term Term,
 ) (*BigCourseOverview, error) {
 	if !actor.Authenticated() {
 		return nil, ErrNotAuthenticated
+	}
+	if term != "" && term != TermWinter && term != TermSummer {
+		return nil, ErrUnknownTerm
 	}
 	winter, err := s.semesters.ByCode(ctx, actor, SemesterCode(studyYear, TermWinter))
 	if err != nil {
@@ -186,21 +233,43 @@ func (s *AssignmentService) BigCourseOverview(ctx context.Context, actor princip
 	if err != nil {
 		return nil, err
 	}
-
-	filter := policy.BigCourseVisibility(actor)
-	roster, err := s.store.BigCourseRoster(ctx, winter.Code, summer.Code, filter)
+	winterPlanned, err := s.store.SemesterHasInstances(ctx, winter.Code)
 	if err != nil {
 		return nil, err
 	}
-	holdings, err := s.store.BigCourseHoldings(ctx, winter.Code, summer.Code, filter)
+	summerPlanned, err := s.store.SemesterHasInstances(ctx, summer.Code)
+	if err != nil {
+		return nil, err
+	}
+
+	read := BigCourseRead{Winter: winter.Code, Summer: summer.Code, Faculty: OwnFaculty}
+	provisional := winter.Phase.Before(policy.PhaseAssignment) ||
+		summer.Phase.Before(policy.PhaseAssignment)
+	switch term {
+	case TermWinter:
+		read.Summer = ""
+		provisional = winter.Phase.Before(policy.PhaseAssignment)
+	case TermSummer:
+		read.Winter = ""
+		provisional = summer.Phase.Before(policy.PhaseAssignment)
+	}
+
+	filter := policy.BigCourseVisibility(actor)
+	roster, err := s.store.BigCourseRoster(ctx, read, filter)
+	if err != nil {
+		return nil, err
+	}
+	holdings, err := s.store.BigCourseHoldings(ctx, read, filter)
 	if err != nil {
 		return nil, err
 	}
 	return &BigCourseOverview{
-		StudyYear: studyYear,
-		Provisional: winter.Phase.Before(policy.PhaseAssignment) ||
-			summer.Phase.Before(policy.PhaseAssignment),
-		Rows: bigCourseRows(roster, holdings, winter.Code),
+		StudyYear:     studyYear,
+		Term:          term,
+		Provisional:   provisional,
+		WinterPlanned: winterPlanned,
+		SummerPlanned: summerPlanned,
+		Rows:          bigCourseRows(roster, holdings, winter.Code, term),
 	}, nil
 }
 
@@ -208,11 +277,12 @@ func (s *AssignmentService) BigCourseOverview(ctx context.Context, actor princip
 // the roster is dropped: both reads carry the same filter, so that is a professor who left the
 // roster between the two, and showing hours without a row would be worse than waiting a reload.
 func bigCourseRows(roster []BigCourseProfessor, holdings []BigCourseHolding, winter string,
+	term Term,
 ) []BigCourseRow {
 	rows := make([]BigCourseRow, len(roster))
 	byTeacher := make(map[uuid.UUID]*BigCourseRow, len(roster))
 	for i, p := range roster {
-		rows[i] = BigCourseRow{BigCourseProfessor: p, Courses: []BigCourse{}}
+		rows[i] = BigCourseRow{BigCourseProfessor: p, Term: term, Courses: []BigCourse{}}
 		byTeacher[p.Holder.TeacherID] = &rows[i]
 	}
 	for _, h := range holdings {

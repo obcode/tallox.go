@@ -306,7 +306,9 @@ type Querier interface {
 	//   shared_lecture   that lecture is held once for every cohort (serves_sibling_tracks)
 	//   cohorts          how many cohorts of the module the programme plans that semester
 	//   eligible         a compulsory module there, or one in a basket other than the FWP electives;
-	//                    never an FWP placeholder
+	//                    never an FWP placeholder, and never a seminar: neither a module the ZPA
+	//                    types SEMINAR nor a holding of seminar parts only. Seminars are electives
+	//                    like the FWP (decided with the faculty on 2026-11-28); their hours count.
 	//
 	// Whether a course is big is decided from these in internal/domain, where the thresholds have
 	// names; every holding comes back, eligible or not, because the semester's hours are their sum.
@@ -338,6 +340,17 @@ type Querier interface {
 	// bound by the rule. Listed when they are colleagues here (an active account holding LECTURER or
 	// a member of a subject group, the roster of desired_hours.sql) or when they hold anything in the
 	// study year, which is how a professor without an account appears.
+	//
+	// And only professors of this faculty (@faculty, domain.OwnFaculty), because the council's rule
+	// binds its own: a professor of another faculty who holds a course here is not listed, and not
+	// counted. About half the records name no faculty at all; such a professor stays when they are a
+	// colleague here (the account test above) and drops out otherwise — decided with the faculty on
+	// 2026-11-28.
+	//
+	// ONE SEMESTER OR TWO
+	//
+	// @winter and @summer are the semesters read. The overview of a single term passes the other one
+	// as '', which no semester code matches.
 	//
 	// WHAT IS COUNTED
 	//
@@ -1641,6 +1654,10 @@ type Querier interface {
 	// as an interface, and MIN over no rows is NULL, which is exactly the case this seeds for.
 	SeedProgrammeSemester(ctx context.Context, arg SeedProgrammeSemesterParams) (int32, error)
 	SemesterByCode(ctx context.Context, code string) (Semester, error)
+	// Whether any course instance is declared in a semester. The demand is readable by everybody, so
+	// this says nothing the instance list does not; the big-course overview uses it to tell a study
+	// year whose winter is not in the planning yet from one that is.
+	SemesterHasInstances(ctx context.Context, code string) (bool, error)
 	// The recorded ones — the semesters somebody has decided something about. The ones nobody has
 	// touched are not here to be listed, and the domain adds them from the calendar.
 	//

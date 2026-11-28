@@ -10,9 +10,15 @@ import (
 
 func bigCourseOverviewModel(o domain.BigCourseOverview) *model.BigCourseOverview {
 	out := &model.BigCourseOverview{
-		StudyYear:   o.StudyYear,
-		Provisional: o.Provisional,
-		Rows:        make([]*model.BigCourseRow, 0, len(o.Rows)),
+		StudyYear:     o.StudyYear,
+		Provisional:   o.Provisional,
+		WinterPlanned: o.WinterPlanned,
+		SummerPlanned: o.SummerPlanned,
+		Rows:          make([]*model.BigCourseRow, 0, len(o.Rows)),
+	}
+	if o.Term != "" {
+		term := model.Term(o.Term)
+		out.Term = &term
 	}
 	for _, r := range o.Rows {
 		row := &model.BigCourseRow{
@@ -42,4 +48,12 @@ func bigCourseOverviewModel(o domain.BigCourseOverview) *model.BigCourseOverview
 		out.Rows = append(out.Rows, row)
 	}
 	return out
+}
+
+// bigCourseTerm is the basis asked for: no term is the whole study year.
+func bigCourseTerm(term *model.Term) domain.Term {
+	if term == nil {
+		return ""
+	}
+	return domain.Term(*term)
 }

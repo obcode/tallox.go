@@ -466,6 +466,25 @@ func (q *Queries) SemesterByCode(ctx context.Context, code string) (Semester, er
 	return i, err
 }
 
+const semesterHasInstances = `-- name: SemesterHasInstances :one
+SELECT EXISTS (
+    SELECT 1
+    FROM course_instance ci
+    JOIN semester s ON s.id = ci.semester_id
+    WHERE s.code = $1::text
+)::bool AS planned
+`
+
+// Whether any course instance is declared in a semester. The demand is readable by everybody, so
+// this says nothing the instance list does not; the big-course overview uses it to tell a study
+// year whose winter is not in the planning yet from one that is.
+func (q *Queries) SemesterHasInstances(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, semesterHasInstances, code)
+	var planned bool
+	err := row.Scan(&planned)
+	return planned, err
+}
+
 const semesters = `-- name: Semesters :many
 SELECT id, code, phase, wishes_published_at, created_at, updated_at,
        is_planning_semester, planning_set_at, planning_set_by, assignments_published_at,

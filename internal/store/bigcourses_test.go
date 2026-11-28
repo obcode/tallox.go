@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"os"
 	"regexp"
 	"strings"
@@ -50,7 +51,10 @@ func TestEveryBigCourseQueryIsFiltered(t *testing.T) {
 // bigCourseFixture is a study year (2027-WS, 2028-SS) with the cases the faculty council's rule
 // turns on. Eins and Zwei are professors with accounts, Drei an honorary professor, Vier a lecturer
 // on contract, a sixth professor has no account, a seventh no account and nothing to teach, and
-// Fuenf has an account but no record in the examination office's list.
+// Fuenf has an account but no record in the examination office's list. Eins and the professors
+// without an account belong to this faculty by their record; Zwei's record names no faculty, and
+// Zwei stays as a colleague here. Two professors hold big courses and are not listed: one of
+// another faculty, and one whose record names no faculty and who has no account.
 type bigCourseFixture struct {
 	schema    *storetest.Schema
 	service   *domain.AssignmentService
@@ -77,23 +81,28 @@ func newBigCourseFixture(t *testing.T) bigCourseFixture {
 		storetest.SeedPerson(t, s, p, "LECTURER")
 	}
 	ref := 900
-	teacher := func(mail, short string, prof, honorary, contract bool) uuid.UUID {
+	teacher := func(mail, short, faculty string, prof, honorary, contract bool) uuid.UUID {
 		ref++
-		var m any
+		var m, fk any
 		if mail != "" {
 			m = mail
 		}
-		return one(`INSERT INTO teacher (mail, full_name, short_name, is_professor,
+		if faculty != "" {
+			fk = faculty
+		}
+		return one(`INSERT INTO teacher (mail, full_name, short_name, faculty, is_professor,
 			is_honorary_professor, is_lecturer_on_contract, zpa_teacher_ref)
-			VALUES ($1, $2, $2, $3, $4, $5, $6) RETURNING id`,
-			m, short, prof, honorary, contract, ref)
+			VALUES ($1, $2, $2, $3, $4, $5, $6, $7) RETURNING id`,
+			m, short, fk, prof, honorary, contract, ref)
 	}
-	teacher(testdata.Eins.Mail, "Eins, Prof", true, false, false)
-	teacher(testdata.Zwei.Mail, "Zwei, Prof", true, false, false)
-	teacher(testdata.Drei.Mail, "Drei, Hon", true, true, false)
-	teacher(testdata.Vier.Mail, "Vier, Lba", false, false, true)
-	noAccount := teacher("prof.ohne.konto@example.org", "Ohnekonto, Prof", true, false, false)
-	idle := teacher("prof.ruhend@example.org", "Ruhend, Prof", true, false, false)
+	teacher(testdata.Eins.Mail, "Eins, Prof", domain.OwnFaculty, true, false, false)
+	teacher(testdata.Zwei.Mail, "Zwei, Prof", "", true, false, false)
+	teacher(testdata.Drei.Mail, "Drei, Hon", domain.OwnFaculty, true, true, false)
+	teacher(testdata.Vier.Mail, "Vier, Lba", domain.OwnFaculty, false, false, true)
+	noAccount := teacher("prof.ohne.konto@example.org", "Ohnekonto, Prof", domain.OwnFaculty, true, false, false)
+	idle := teacher("prof.ruhend@example.org", "Ruhend, Prof", domain.OwnFaculty, true, false, false)
+	elsewhere := teacher("prof.fremd@example.org", "Fremd, Prof", "FK04", true, false, false)
+	unknown := teacher("prof.ohne.fk@example.org", "Ohnefk, Prof", "", true, false, false)
 
 	pa := one(`INSERT INTO programme (code) VALUES ('PA') RETURNING id`)
 	pb := one(`INSERT INTO programme (code) VALUES ('PB') RETURNING id`)
@@ -102,14 +111,18 @@ func newBigCourseFixture(t *testing.T) bigCourseFixture {
 	winter := one(`INSERT INTO semester (code, phase) VALUES ('2027-WS', 'ASSIGNMENT') RETURNING id`)
 	summer := one(`INSERT INTO semester (code) VALUES ('2028-SS') RETURNING id`)
 
-	module := func(name string, spo uuid.UUID, duty bool, baskets ...string) uuid.UUID {
-		id := one(`INSERT INTO module (home_programme_id, name) VALUES ($1, $2) RETURNING id`, pa, name)
+	typedModule := func(name, courseType string, spo uuid.UUID, duty bool, baskets ...string) uuid.UUID {
+		id := one(`INSERT INTO module (home_programme_id, name, course_type) VALUES ($1, $2, $3)
+			RETURNING id`, pa, name, courseType)
 		if baskets == nil {
 			baskets = []string{}
 		}
 		one(`INSERT INTO module_offering (module_id, spo_id, is_duty, baskets) VALUES ($1, $2, $3, $4)
 			RETURNING id`, id, spo, duty, baskets)
 		return id
+	}
+	module := func(name string, spo uuid.UUID, duty bool, baskets ...string) uuid.UUID {
+		return typedModule(name, "DEPENDS_ON_SUBJECT", spo, duty, baskets...)
 	}
 	instance := func(semester, module, programme uuid.UUID, track string) uuid.UUID {
 		return one(`INSERT INTO course_instance (semester_id, module_id, programme_id, track)
@@ -161,6 +174,25 @@ func newBigCourseFixture(t *testing.T) bigCourseFixture {
 	byPerson(part(fwpI, "LECTURE", 4, false), testdata.Eins)
 	byPerson(part(fwpI, "LAB", 4, false), testdata.Eins)
 
+	// Seminars are electives like the FWP: a compulsory module the ZPA types as a seminar, six
+	// hours of a single cohort, and a compulsory module of which Eins holds three seminar groups.
+	// Neither is big; both count as hours.
+	seminar := typedModule("Seminar", "SEMINAR", spoA, true)
+	seminarI := instance(winter, seminar, pa, "")
+	byPerson(part(seminarI, "LECTURE", 6, false), testdata.Eins)
+	groups := module("Seminargruppen", spoA, true)
+	groupsI := instance(winter, groups, pa, "")
+	for range 3 {
+		byPerson(part(groupsI, "SEMINAR", 2, false), testdata.Eins)
+	}
+
+	// Big courses of professors the faculty's rule does not bind: another faculty's, and one whose
+	// record names no faculty and who is no colleague here.
+	foreign := module("Fremd", spoA, true)
+	foreignI := instance(winter, foreign, pa, "")
+	byTeacher(part(foreignI, "LECTURE", 8, false), elsewhere)
+	byTeacher(part(foreignI, "LECTURE", 8, false), unknown)
+
 	// The summer: a compulsory course with eight hours, and the shared course again — twice.
 	summerDuty := module("Sommer", spoA, true)
 	summerI := instance(summer, summerDuty, pa, "")
@@ -187,7 +219,13 @@ func newBigCourseFixture(t *testing.T) bigCourseFixture {
 func (f bigCourseFixture) rows(t *testing.T, actor principal.Actor) (*domain.BigCourseOverview,
 	map[string]domain.BigCourseRow) {
 	t.Helper()
-	o, err := f.service.BigCourseOverview(t.Context(), actor, 2027)
+	return f.rowsOf(t, actor, 2027, "")
+}
+
+func (f bigCourseFixture) rowsOf(t *testing.T, actor principal.Actor, studyYear int, term domain.Term,
+) (*domain.BigCourseOverview, map[string]domain.BigCourseRow) {
+	t.Helper()
+	o, err := f.service.BigCourseOverview(t.Context(), actor, studyYear, term)
 	if err != nil {
 		t.Fatalf("cannot read the overview: %v", err)
 	}
@@ -220,8 +258,9 @@ func TestTheBigCourseOverviewCountsTheCouncilsCases(t *testing.T) {
 	if eins.Holder.PersonID != testdata.Eins.ID() {
 		t.Errorf("Eins's row names account %s", eins.Holder.PersonID)
 	}
-	if eins.WinterHours != 14 || eins.SummerHours != 12 || eins.AverageHours() != 13 {
-		t.Errorf("Eins holds %v + %v hours, want 14 + 12 (the other faculty's part not counted)",
+	if eins.WinterHours != 26 || eins.SummerHours != 12 || eins.AverageHours() != 19 {
+		t.Errorf("Eins holds %v + %v hours, want 26 + 12 (seminars counted, the other faculty's "+
+			"part not)",
 			eins.WinterHours, eins.SummerHours)
 	}
 	got := []string{}
@@ -257,6 +296,61 @@ func TestTheBigCourseOverviewCountsTheCouncilsCases(t *testing.T) {
 	}
 	if _, listed := rows["Prof Ruhend"]; listed {
 		t.Error("a professor with no account and nothing to teach is listed")
+	}
+	if _, listed := rows["Prof Fremd"]; listed {
+		t.Error("a professor of another faculty is listed")
+	}
+	if _, listed := rows["Prof Ohnefk"]; listed {
+		t.Error("a professor whose record names no faculty and who is no colleague here is listed")
+	}
+}
+
+// One semester as the basis: its hours, its big courses, its phase, the same thresholds — and
+// whether a semester is planned at all, which is what makes a client suggest it.
+func TestTheBigCourseOverviewOfOneTerm(t *testing.T) {
+	t.Parallel()
+
+	f := newBigCourseFixture(t)
+	deans := testdata.Fuenf.Actor(principal.KindInteractive, "DEANS_OFFICE")
+
+	o, rows := f.rowsOf(t, deans, 2027, domain.TermSummer)
+	if o.Term != domain.TermSummer || !o.Provisional {
+		t.Errorf("the summer reads as term %q, provisional %v; want SS, provisional", o.Term, o.Provisional)
+	}
+	if !o.WinterPlanned || !o.SummerPlanned {
+		t.Errorf("planned: winter %v, summer %v; want both", o.WinterPlanned, o.SummerPlanned)
+	}
+	eins := rows["Prof Eins"]
+	if eins.WinterHours != 0 || eins.SummerHours != 12 || eins.AverageHours() != 12 {
+		t.Errorf("Eins in the summer: %v + %v, basis %v; want 0 + 12, basis 12",
+			eins.WinterHours, eins.SummerHours, eins.AverageHours())
+	}
+	if len(eins.Courses) != 2 || eins.Target() != 1 || eins.Status() != domain.BigCourseFulfilled {
+		t.Errorf("Eins in the summer: %d big courses, target %d, %s; want 2, 1, FULFILLED",
+			len(eins.Courses), eins.Target(), eins.Status())
+	}
+	if _, listed := rows["Prof Ohnekonto"]; listed {
+		t.Error("a professor without an account who teaches only in the winter is listed for the summer")
+	}
+
+	o, rows = f.rowsOf(t, deans, 2027, domain.TermWinter)
+	if o.Provisional {
+		t.Error("the winter has reached the assignment, and its overview is provisional")
+	}
+	eins = rows["Prof Eins"]
+	if eins.SummerHours != 0 || eins.AverageHours() != 26 || eins.Target() != 2 || len(eins.Courses) != 2 {
+		t.Errorf("Eins in the winter: summer %v, basis %v, target %d, %d big courses; "+
+			"want 0, 26, 2, 2", eins.SummerHours, eins.AverageHours(), eins.Target(), len(eins.Courses))
+	}
+
+	o, _ = f.rowsOf(t, deans, 2028, "")
+	if o.WinterPlanned || o.SummerPlanned {
+		t.Errorf("a study year nobody planned reads as planned: winter %v, summer %v",
+			o.WinterPlanned, o.SummerPlanned)
+	}
+
+	if _, err := f.service.BigCourseOverview(t.Context(), deans, 2027, "XS"); !errors.Is(err, domain.ErrUnknownTerm) {
+		t.Errorf("an unknown term answers %v, want ErrUnknownTerm", err)
 	}
 }
 

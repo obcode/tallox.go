@@ -27,6 +27,19 @@ Reichweite sehen alle Profs, schon während der Planung. Bewusst weiter als [[as
 „alle“ entschieden. Ungescopte Leitung, normales Token, alle anderen: nur die eigene Zeile.
 Kein `@fullReach`, weil die eigene Zeile durch jede Tür lesbar bleibt.
 
-Offen/zu prüfen: wie FWP-Körbe im echten ZPA heißen (lokal kein Cache); `teacher.faculty` wird
-nicht gefiltert. Tests: `internal/store/bigcourses_test.go`, `bootstrap/bigcourses_test.go`,
+**Nachgeschärft am 2026-11-28 (Issue 68 im Tracker, Ollis Antworten auf den Plan):**
+- **Seminare sind nicht groß**, wie FWP: weder Modul mit ZPA-`course_type = 'SEMINAR'` noch ein
+  Fach, von dem die Person nur Teile der Art `SEMINAR` hält. Ihre SWS zählen weiter. Olli: Modultyp
+  und Art des Teils genügen „erstmal“; Korbnamen werden nicht ausgewertet.
+- **Nur FK07** (`domain.OwnFaculty`, als `@faculty` in beiden Queries): `teacher.faculty = 'FK07'`,
+  oder leer **und** Kollegin/Kollege hier (Konto mit LECTURER oder Fachgruppe). Leer ohne Konto
+  fällt heraus — ausdrücklich so entschieden. Auch im `held`-CTE, damit keine SWS überleben.
+- **Umschalter Einzelsemester:** `bigCourseOverview(studyYear, term: WS|SS)`; die andere
+  Semesterkennung wird als `''` übergeben. Gleiche Schwellen (10 → 1, 20 → 2) auf die SWS des
+  Semesters, `provisional` nur aus dessen Phase. `winterPlanned`/`summerPlanned` (irgendeine
+  Instanz, `SemesterHasInstances` in `semester.sql`, nicht in `big_courses.sql`, weil die
+  Filter-Wache dort jede Query auf den Personenfilter prüft) — die GUI schlägt damit das
+  geplante Semester vor.
+
+Offen/zu prüfen: wie FWP-Körbe im echten ZPA heißen (lokal kein Cache). Tests: `internal/store/bigcourses_test.go`, `bootstrap/bigcourses_test.go`,
 `internal/policy/bigcourses_test.go`, `internal/domain/bigcourses_test.go`.

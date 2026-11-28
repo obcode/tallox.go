@@ -9,9 +9,9 @@ import (
 	"github.com/obcode/tallox.go/internal/testdata"
 )
 
-const bigCourseQuery = `query($y: Int!) {
-	bigCourseOverview(studyYear: $y) {
-		studyYear provisional
+const bigCourseQuery = `query($y: Int!, $term: Term) {
+	bigCourseOverview(studyYear: $y, term: $term) {
+		studyYear term provisional winterPlanned summerPlanned
 		rows {
 			professor { personId teacherId name }
 			winterHours summerHours averageHours target actual status
@@ -21,9 +21,11 @@ const bigCourseQuery = `query($y: Int!) {
 }`
 
 type bigCourseOverview struct {
-	StudyYear   int
-	Provisional bool
-	Rows        []struct {
+	StudyYear                    int
+	Term                         *string
+	Provisional                  bool
+	WinterPlanned, SummerPlanned bool
+	Rows                         []struct {
 		Professor struct {
 			PersonID  *string
 			TeacherID *string
@@ -44,8 +46,14 @@ type bigCourseOverview struct {
 
 func readBigCourses(t *testing.T, c *graphqltest.Client) bigCourseOverview {
 	t.Helper()
+	return readBigCoursesOf(t, c, nil)
+}
+
+// readBigCoursesOf reads the overview with a term as the basis; nil is the whole study year.
+func readBigCoursesOf(t *testing.T, c *graphqltest.Client, term any) bigCourseOverview {
+	t.Helper()
 	var out struct{ BigCourseOverview bigCourseOverview }
-	c.MustQuery(t, bigCourseQuery, map[string]any{"y": 2028}, &out)
+	c.MustQuery(t, bigCourseQuery, map[string]any{"y": 2028, "term": term}, &out)
 	return out.BigCourseOverview
 }
 
@@ -133,6 +141,44 @@ func TestTheBigCourseOverviewThroughEveryDoor(t *testing.T) {
 			got := readBigCourses(t, c)
 			if bigCourseHolders(got) != eins || got.Rows[0].Actual != 1 {
 				t.Errorf("Eins reads %+v, want their own row with one big course", got.Rows)
+			}
+		})
+
+	// One term as the basis changes the figures, never whose rows: the same rows through every
+	// door, and the winter's lecture now meets the target of the one semester.
+	for _, lead := range []testdata.Persona{testdata.Drei, testdata.Vier, testdata.Fuenf} {
+		browser := readBigCoursesOf(t, graphqltest.New(f.handler).AsUser(lead.Mail), "WS")
+		if got := bigCourseHolders(browser); got != everybody {
+			t.Errorf("%s reads %s for the winter in the browser, want every professor", lead.Name, got)
+		}
+		full := readBigCoursesOf(t, graphqltest.New(f.handler).WithToken(fullReachToken(t, f.schema, lead)), "WS")
+		if got := bigCourseHolders(full); got != everybody {
+			t.Errorf("%s reads %s for the winter with a full-reach token, want every professor", lead.Name, got)
+		}
+		plain := readBigCoursesOf(t, graphqltest.New(f.handler).WithToken(lead.Token), "WS")
+		if len(plain.Rows) != 0 {
+			t.Errorf("%s reads %d rows for the winter with a plain token, want none", lead.Name, len(plain.Rows))
+		}
+	}
+	graphqltest.EachDoor(t, f.handler, testdata.Eins.Mail, testdata.Eins.Token,
+		func(t *testing.T, c *graphqltest.Client) {
+			got := readBigCoursesOf(t, c, "WS")
+			if got.Term == nil || *got.Term != "WS" || !got.WinterPlanned || got.SummerPlanned {
+				t.Errorf("the winter reads as term %v, planned %v/%v; want WS, winter planned, summer not",
+					got.Term, got.WinterPlanned, got.SummerPlanned)
+			}
+			if bigCourseHolders(got) != eins || got.Rows[0].AverageHours != 2 || got.Rows[0].Actual != 1 {
+				t.Errorf("Eins reads %+v for the winter, want their own row: 2 hours, one big course", got.Rows)
+			}
+			summer := readBigCoursesOf(t, c, "SS")
+			if bigCourseHolders(summer) != eins || summer.Rows[0].WinterHours != 0 || summer.Rows[0].Actual != 0 {
+				t.Errorf("Eins reads %+v for the summer, want their own row without the winter", summer.Rows)
+			}
+		})
+	graphqltest.EachDoor(t, f.handler, testdata.Zwei.Mail, testdata.Zwei.Token,
+		func(t *testing.T, c *graphqltest.Client) {
+			if got := readBigCoursesOf(t, c, "WS"); bigCourseHolders(got) != zwei {
+				t.Errorf("Zwei reads %+v for the winter, want only their own row", got.Rows)
 			}
 		})
 

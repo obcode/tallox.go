@@ -26,6 +26,17 @@
 -- a member of a subject group, the roster of desired_hours.sql) or when they hold anything in the
 -- study year, which is how a professor without an account appears.
 --
+-- And only professors of this faculty (@faculty, domain.OwnFaculty), because the council's rule
+-- binds its own: a professor of another faculty who holds a course here is not listed, and not
+-- counted. About half the records name no faculty at all; such a professor stays when they are a
+-- colleague here (the account test above) and drops out otherwise — decided with the faculty on
+-- 2026-11-28.
+--
+-- ONE SEMESTER OR TWO
+--
+-- @winter and @summer are the semesters read. The overview of a single term passes the other one
+-- as '', which no semester code matches.
+--
 -- WHAT IS COUNTED
 --
 -- The hours of the parts somebody holds: an account (a.person_id), connected to its teacher
@@ -54,15 +65,21 @@ SELECT t.id AS teacher_id,
                   WHERE m.person_id = per.id), '{}')::bool[] AS group_active
 FROM teacher t
 LEFT JOIN person per ON per.mail = t.mail AND per.active
+CROSS JOIN LATERAL (
+    SELECT per.id IS NOT NULL
+           AND (EXISTS (SELECT 1 FROM person_role r
+                         WHERE r.person_id = per.id AND r.role = 'LECTURER'
+                           AND (r.expires_at IS NULL OR r.expires_at > now()))
+                OR EXISTS (SELECT 1 FROM person_subject_group m WHERE m.person_id = per.id))
+           AS colleague
+) c
 WHERE t.is_professor
   AND NOT t.is_honorary_professor
   AND NOT t.is_lecturer_on_contract
+  AND (COALESCE(t.faculty, '') = sqlc.arg(faculty)::text
+       OR (COALESCE(t.faculty, '') = '' AND c.colleague))
   AND (
-      (per.id IS NOT NULL
-       AND (EXISTS (SELECT 1 FROM person_role r
-                     WHERE r.person_id = per.id AND r.role = 'LECTURER'
-                       AND (r.expires_at IS NULL OR r.expires_at > now()))
-            OR EXISTS (SELECT 1 FROM person_subject_group m WHERE m.person_id = per.id)))
+      c.colleague
       OR EXISTS (
           SELECT 1
           FROM assignment a
@@ -89,7 +106,9 @@ ORDER BY COALESCE(NULLIF(t.short_name, ''), per.name, t.full_name), t.id;
 --   shared_lecture   that lecture is held once for every cohort (serves_sibling_tracks)
 --   cohorts          how many cohorts of the module the programme plans that semester
 --   eligible         a compulsory module there, or one in a basket other than the FWP electives;
---                    never an FWP placeholder
+--                    never an FWP placeholder, and never a seminar: neither a module the ZPA
+--                    types SEMINAR nor a holding of seminar parts only. Seminars are electives
+--                    like the FWP (decided with the faculty on 2026-11-28); their hours count.
 --
 -- Whether a course is big is decided from these in internal/domain, where the thresholds have
 -- names; every holding comes back, eligible or not, because the semester's hours are their sum.
@@ -114,7 +133,17 @@ WITH held AS (
       AND tch.is_professor
       AND NOT tch.is_honorary_professor
       AND NOT tch.is_lecturer_on_contract
-)
+      -- The roster's faculty test, so that nobody's hours survive whom the roster leaves out.
+      AND (COALESCE(tch.faculty, '') = sqlc.arg(faculty)::text
+           OR (COALESCE(tch.faculty, '') = ''
+               AND EXISTS (
+                   SELECT 1 FROM person cp
+                   WHERE cp.mail = tch.mail AND cp.active
+                     AND (EXISTS (SELECT 1 FROM person_role r
+                                   WHERE r.person_id = cp.id AND r.role = 'LECTURER'
+                                     AND (r.expires_at IS NULL OR r.expires_at > now()))
+                          OR EXISTS (SELECT 1 FROM person_subject_group m
+                                      WHERE m.person_id = cp.id))))))
 SELECT h.teacher_id,
        h.semester::text AS semester,
        h.module_id,
@@ -132,6 +161,8 @@ SELECT h.teacher_id,
            AND x.module_id = h.module_id
            AND x.programme_id = prog.id)::int AS cohorts,
        (m.kind <> 'FWP_PLACEHOLDER'
+        AND m.course_type <> 'SEMINAR'
+        AND NOT bool_and(h.kind = 'SEMINAR')
         AND EXISTS (
             SELECT 1
             FROM module_offering o
@@ -151,5 +182,6 @@ WHERE (
     OR (sqlc.arg('scope')::text = 'own'
         AND h.person_id = sqlc.arg(owner_id)::uuid)
 )
-GROUP BY h.teacher_id, h.semester, h.semester_id, h.module_id, m.name, m.kind, prog.id
+GROUP BY h.teacher_id, h.semester, h.semester_id, h.module_id, m.name, m.kind, m.course_type,
+         prog.id
 ORDER BY h.teacher_id, h.semester, prog.code, m.name, h.module_id;

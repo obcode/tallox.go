@@ -85,3 +85,32 @@ func TestBigCourseTargetAndStatus(t *testing.T) {
 		})
 	}
 }
+
+// With one term as the basis, that semester's hours meet the same thresholds.
+func TestBigCourseTargetOfOneTerm(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name           string
+		term           domain.Term
+		winter, summer float64
+		basis          float64
+		target         int
+	}{
+		{"the study year halves a summer without a winter", "", 0, 16, 8, 0},
+		{"the summer alone", domain.TermSummer, 0, 16, 16, 1},
+		{"the winter alone", domain.TermWinter, 22, 4, 22, 2},
+		{"just under ten in the winter", domain.TermWinter, 9.5, 30, 9.5, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			row := domain.BigCourseRow{Term: tc.term, WinterHours: tc.winter, SummerHours: tc.summer}
+			if got := row.AverageHours(); got != tc.basis {
+				t.Errorf("AverageHours() = %v, want %v", got, tc.basis)
+			}
+			if got := row.Target(); got != tc.target {
+				t.Errorf("Target() = %d, want %d", got, tc.target)
+			}
+		})
+	}
+}

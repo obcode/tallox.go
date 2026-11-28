@@ -219,3 +219,14 @@ RETURNING id, code, phase, wishes_published_at, created_at, updated_at,
        is_planning_semester, planning_set_at, planning_set_by, assignments_published_at,
        desired_hours_frozen_at, desired_hours_frozen_by, desired_hours_published_at,
        desired_hours_published_by, assignment_confirmation_due, assignment_confirmation_due_by;
+
+-- name: SemesterHasInstances :one
+-- Whether any course instance is declared in a semester. The demand is readable by everybody, so
+-- this says nothing the instance list does not; the big-course overview uses it to tell a study
+-- year whose winter is not in the planning yet from one that is.
+SELECT EXISTS (
+    SELECT 1
+    FROM course_instance ci
+    JOIN semester s ON s.id = ci.semester_id
+    WHERE s.code = sqlc.arg(code)::text
+)::bool AS planned;

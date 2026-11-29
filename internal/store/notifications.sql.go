@@ -320,6 +320,72 @@ func (q *Queries) DetectReviewCompletions(ctx context.Context, cutoff time.Time)
 	return result.RowsAffected(), nil
 }
 
+const detectTimetableChanges = `-- name: DetectTimetableChanges :execrows
+WITH current AS (
+    SELECT t.course_instance_id, ci.semester_id, ci.module_id, ci.programme_id, ci.track,
+           md5(t.snapshot::text || '|' || s.snapshot::text) AS state,
+           ARRAY(
+               SELECT k.key
+                 FROM jsonb_object_keys(s.snapshot || t.snapshot) AS k (key)
+                WHERE s.snapshot -> k.key IS DISTINCT FROM t.snapshot -> k.key
+                ORDER BY k.key
+           ) AS changes
+      FROM timetable_transfer t
+      JOIN timetable_snapshot s ON s.course_instance_id = t.course_instance_id
+      JOIN course_instance ci ON ci.id = t.course_instance_id
+      JOIN semester sem ON sem.id = ci.semester_id
+     WHERE s.snapshot IS DISTINCT FROM t.snapshot
+       AND sem.phase <> 'FINAL'
+), sighted AS (
+    INSERT INTO notification_announced (key, value)
+    SELECT 'TIMETABLE_SEEN:' || c.course_instance_id, c.state FROM current c
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, announced_at = now()
+     WHERE notification_announced.value <> EXCLUDED.value
+), forgotten AS (
+    DELETE FROM notification_announced na
+     WHERE na.key LIKE 'TIMETABLE_SEEN:%'
+       AND NOT EXISTS (SELECT 1 FROM current c
+                        WHERE na.key = 'TIMETABLE_SEEN:' || c.course_instance_id)
+), due AS (
+    SELECT c.course_instance_id, c.semester_id, c.module_id, c.programme_id, c.track, c.state, c.changes
+      FROM current c
+      JOIN notification_announced seen
+        ON seen.key = 'TIMETABLE_SEEN:' || c.course_instance_id
+       AND seen.value = c.state
+       AND seen.announced_at <= $1::timestamptz
+      LEFT JOIN notification_announced told ON told.key = 'TIMETABLE_CHANGED:' || c.course_instance_id
+     WHERE c.state IS DISTINCT FROM told.value
+), marked AS (
+    INSERT INTO notification_announced (key, value)
+    SELECT 'TIMETABLE_CHANGED:' || course_instance_id, state FROM due
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, announced_at = now()
+)
+INSERT INTO notification_event
+    (kind, semester_id, module_id, programme_id, subject_group_id, course_instance_id, detail)
+SELECT 'TIMETABLE_CHANGED', d.semester_id, d.module_id, d.programme_id, msg.subject_group_id,
+       d.course_instance_id, d.track || '|' || array_to_string(d.changes, ',')
+  FROM due d
+  LEFT JOIN module_subject_group msg ON msg.module_id = d.module_id
+`
+
+// A course instance marked as transferred whose timetable has changed since (migration
+// 20261129180000). There is no timestamp of the change to wait on — the change may be a part, an
+// assignment or the instance itself — so the settle time is kept here: the first tick that sees a
+// state records it as TIMETABLE_SEEN with the time, and only a state seen unchanged since the
+// cutoff is announced. A change undone within the settle time leaves the instance equal to its
+// mark again, and the stale sighting is forgotten.
+//
+// The announced value is the pair (mark, current state), so a mark set again and then outdated
+// again is news even when the instance returns to a state it had before. The event carries the
+// cohort and the changed aspects, never who.
+func (q *Queries) DetectTimetableChanges(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, detectTimetableChanges, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const detectWishWindows = `-- name: DetectWishWindows :execrows
 WITH current AS (
     SELECT ww.semester_id, ww.subject_group_id,
@@ -515,6 +581,12 @@ SELECT DISTINCT ON (e.id, s.person_id) e.id, s.person_id, s.id, s.delivery
    AND (s.programme_id IS NULL OR s.programme_id = e.programme_id)
    AND (s.subject_group_id IS NULL OR s.subject_group_id = e.subject_group_id)
    AND (e.person_id IS NULL OR e.person_id = s.person_id)
+   -- Who may hear that a transferred instance changed is who reads the timetabling view, checked
+   -- now and not only when subscribing: the subscription must not outlive the role.
+   AND (e.kind <> 'TIMETABLE_CHANGED' OR EXISTS (
+            SELECT 1 FROM person_role pr
+             WHERE pr.person_id = s.person_id AND pr.role IN ('TIMETABLER', 'DEANS_OFFICE')
+               AND (pr.expires_at IS NULL OR pr.expires_at > now())))
    AND (s.target_set IS NULL
         OR (s.target_set = 'MY_ADVANCE_WISHES' AND EXISTS (
                 SELECT 1 FROM advance_wish aw

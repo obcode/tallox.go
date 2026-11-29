@@ -60,6 +60,23 @@ type TimetableTransfer {
 }
 
 """
+The timetabling office's note on one course instance: a text for itself — a room to settle, block
+dates still open — and whether it is done. One per instance, shared by everybody with the role.
+"""
+type TimetableNote {
+  "The course instance, the same id as `CourseInstance.id`."
+  courseInstanceId: ID!
+  "The text, empty when the note has just been removed."
+  body: String!
+  "Whether it is done."
+  done: Boolean!
+  "When it was last written."
+  updatedAt: Time!
+  "Who wrote it last, by name, or `null` when that account no longer exists or the note was removed."
+  updatedBy: String
+}
+
+"""
 The timetabling view of one semester: how far the planning is, and the marks.
 
 The rows themselves are `courseInstances(semester:)` with `assignments(semester:)`.
@@ -83,6 +100,8 @@ type Timetable {
   reviewsComplete: Boolean!
   "Every marked course instance of the semester, in no particular order."
   transfers: [TimetableTransfer!]!
+  "Every note of the semester, one per course instance that has one, in no particular order."
+  notes: [TimetableNote!]!
 }
 
 extend type Query {
@@ -124,4 +143,23 @@ extend type Mutation {
     "The course instance."
     courseInstance: ID!
   ): ID! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
+  Write the timetabling office's note on a course instance. A text that is empty after trimming
+  removes the note and answers with an empty one. At most 2000 characters. For TIMETABLER alone,
+  in every phase; the dean's office reads the notes and writes none.
+
+  Refusals: `FORBIDDEN` for anybody else, `INSTANCE_NOT_FOUND` when the instance is not one of the
+  semester's, `NOTE_TOO_LONG`.
+  """
+  setTimetableNote(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The course instance."
+    courseInstance: ID!
+    "The text."
+    body: String!
+    "Whether it is done."
+    done: Boolean!
+  ): TimetableNote! @fullReach @scope(area: PLANNING, verb: WRITE)
 }

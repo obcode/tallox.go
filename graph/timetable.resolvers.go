@@ -39,6 +39,19 @@ func (r *mutationResolver) ClearTimetableTransfer(ctx context.Context, semester 
 	return instanceID.String(), nil
 }
 
+// SetTimetableNote is the resolver for the setTimetableNote field.
+func (r *mutationResolver) SetTimetableNote(ctx context.Context, semester string, courseInstance string, body string, done bool) (*model.TimetableNote, error) {
+	instanceID, err := uuid.Parse(courseInstance)
+	if err != nil {
+		return nil, badRequest("INSTANCE_NOT_FOUND", domain.ErrInstanceNotFound.Error())
+	}
+	note, err := r.Timetables.SetNote(ctx, principal.From(ctx), semester, instanceID, body, done)
+	if err != nil {
+		return nil, timetableError(err)
+	}
+	return timetableNoteModel(note), nil
+}
+
 // Timetable is the resolver for the timetable field.
 func (r *queryResolver) Timetable(ctx context.Context, semester string) (*model.Timetable, error) {
 	view, err := r.Timetables.Get(ctx, principal.From(ctx), semester)

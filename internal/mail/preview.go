@@ -47,6 +47,11 @@ func PreviewMails(r *Renderer) map[string]domain.Mail {
 			Detail: "REMINDER:2026-12-04", OccurredAt: at},
 			Reason: domain.SubscriptionReason{Kind: domain.NotifyConfirmationDue, TargetSet: domain.TargetMyAssignments}},
 	}}
+	timetable := domain.Digest{PersonName: "Eins Beispiel", Items: []domain.DigestItem{{
+		Event: domain.NotificationEvent{Kind: domain.NotifyTimetableChanged, SemesterCode: "2027-SS",
+			Module: module, Programme: programme, Detail: "A|assignees,hours", OccurredAt: at},
+		Reason: domain.SubscriptionReason{Kind: domain.NotifyTimetableChanged},
+	}}}
 	announcement := domain.AnnouncementMail{
 		SenderName: "Vier Beispiel", SenderMail: "prof.vier@example.org",
 		Audience: domain.AnnouncementAudience{Kind: policy.AudienceSubjectGroup, SubjectGroup: group},
@@ -69,6 +74,8 @@ func PreviewMails(r *Renderer) map[string]domain.Mail {
 	add("notification-single", m, err)
 	m, err = r.Digest(digest)
 	add("notification-digest", m, err)
+	m, err = r.Digest(timetable)
+	add("notification-timetable", m, err)
 	m, err = r.Announcement(announcement)
 	add("announcement", m, err)
 	return out

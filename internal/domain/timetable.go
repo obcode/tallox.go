@@ -3,7 +3,9 @@ package domain
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -110,7 +112,26 @@ type Timetable struct {
 	Programmes int
 	Reviewed   int
 	Transfers  []TimetableTransfer
+	// Notes are the timetabling office's notes, one per instance that has one.
+	Notes []TimetableNote
 }
+
+// TimetableNote is the timetabling office's note on one course instance: a text and whether it is
+// done (migration 20261129180000). Shared by everybody with the role.
+type TimetableNote struct {
+	CourseInstanceID uuid.UUID
+	Body             string
+	Done             bool
+	UpdatedAt        time.Time
+	// UpdatedBy is the name of whoever wrote it last, or empty when that account is gone.
+	UpdatedBy string
+}
+
+// MaxTimetableNoteLength bounds a note, in characters, as the table does.
+const MaxTimetableNoteLength = 2000
+
+// ErrTimetableNoteTooLong is a note over MaxTimetableNoteLength.
+var ErrTimetableNoteTooLong = errors.New("die Anmerkung ist zu lang (höchstens 2000 Zeichen)")
 
 // ReviewsComplete reports whether every programme with demand has announced its review as done.
 // A semester without demand is not complete: there is nothing to have reviewed.
@@ -129,6 +150,14 @@ type TimetableStore interface {
 	// ClearTimetableTransfer takes the mark back. Reports false when the instance is not one of the
 	// semester's; an unmarked one is not an error.
 	ClearTimetableTransfer(ctx context.Context, semesterID, instanceID uuid.UUID) (bool, error)
+	// TimetableNotes is every note of the semester.
+	TimetableNotes(ctx context.Context, semesterID uuid.UUID) ([]TimetableNote, error)
+	// SetTimetableNote writes the note of one instance. Reports false when it is not one of the
+	// semester's.
+	SetTimetableNote(ctx context.Context, semesterID, instanceID, personID uuid.UUID, body string,
+		done bool) (bool, error)
+	// DeleteTimetableNote removes it. Reports false when the instance is not one of the semester's.
+	DeleteTimetableNote(ctx context.Context, semesterID, instanceID uuid.UUID) (bool, error)
 }
 
 // TimetableService is the timetabling view.
@@ -159,6 +188,7 @@ func (s *TimetableService) Get(ctx context.Context, actor principal.Actor, semes
 		SemesterCode:         semester.Code,
 		AssignmentsPublished: semester.State().AssignmentsPublished(),
 		Transfers:            []TimetableTransfer{},
+		Notes:                []TimetableNote{},
 	}
 	// No row: nothing was ever decided about the semester, so there is no demand and no mark.
 	if !semester.Recorded() {
@@ -175,7 +205,55 @@ func (s *TimetableService) Get(ctx context.Context, actor principal.Actor, semes
 	for _, r := range records {
 		out.Transfers = append(out.Transfers, transferOf(r))
 	}
+	out.Notes, err = s.store.TimetableNotes(ctx, semester.ID)
+	if err != nil {
+		return Timetable{}, err
+	}
 	return out, nil
+}
+
+// SetNote writes the note of one instance and answers with it. A text that is empty after
+// trimming removes the note — an empty note is no note, done or not — and answers with an empty
+// one. Written by whoever may set the mark: the timetabling office's own bookkeeping, bound to no
+// phase.
+func (s *TimetableService) SetNote(ctx context.Context, actor principal.Actor,
+	semesterCode string, instanceID uuid.UUID, body string, done bool,
+) (TimetableNote, error) {
+	semester, err := s.markable(ctx, actor, semesterCode)
+	if err != nil {
+		return TimetableNote{}, err
+	}
+	body = strings.TrimSpace(body)
+	if utf8.RuneCountInString(body) > MaxTimetableNoteLength {
+		return TimetableNote{}, ErrTimetableNoteTooLong
+	}
+	if body == "" {
+		found, err := s.store.DeleteTimetableNote(ctx, semester.ID, instanceID)
+		if err != nil {
+			return TimetableNote{}, err
+		}
+		if !found {
+			return TimetableNote{}, ErrInstanceNotFound
+		}
+		return TimetableNote{CourseInstanceID: instanceID}, nil
+	}
+	found, err := s.store.SetTimetableNote(ctx, semester.ID, instanceID, actor.ID, body, done)
+	if err != nil {
+		return TimetableNote{}, err
+	}
+	if !found {
+		return TimetableNote{}, ErrInstanceNotFound
+	}
+	notes, err := s.store.TimetableNotes(ctx, semester.ID)
+	if err != nil {
+		return TimetableNote{}, err
+	}
+	for _, n := range notes {
+		if n.CourseInstanceID == instanceID {
+			return n, nil
+		}
+	}
+	return TimetableNote{}, ErrInstanceNotFound
 }
 
 // Mark records one instance of the semester as transferred, as it is now, and answers with the

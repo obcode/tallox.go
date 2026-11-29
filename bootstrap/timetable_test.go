@@ -1,6 +1,7 @@
 package bootstrap_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/obcode/tallox.go/internal/graphqltest"
@@ -214,5 +215,145 @@ func TestTimetablerIsASelfGrantThatExpires(t *testing.T) {
 		map[string]any{"id": testdata.Zwei.ID().String(), "roles": []string{"TIMETABLER"}}, &got)
 	if len(got.SetPersonRoles.Roles) != 1 || got.SetPersonRoles.Roles[0] != "TIMETABLER" {
 		t.Errorf("granting TIMETABLER without an expiry: %v", got.SetPersonRoles.Roles)
+	}
+}
+
+const noteMutation = `mutation($s: String!, $i: ID!, $b: String!, $d: Boolean!) {
+	setTimetableNote(semester: $s, courseInstance: $i, body: $b, done: $d) {
+		courseInstanceId body done updatedBy
+	}
+}`
+
+const notesQuery = `query($s: String!) {
+	timetable(semester: $s) { notes { courseInstanceId body done updatedBy } }
+}`
+
+type noteRow struct {
+	CourseInstanceID string
+	Body             string
+	Done             bool
+	UpdatedBy        *string
+}
+
+// The timetabling office's notes: written by the office with full reach, read by the dean's office
+// as well, refused to a plain token and to everybody else.
+func TestTimetableNotesThroughEveryDoor(t *testing.T) {
+	t.Parallel()
+
+	f := wishHandler(t,
+		grants{testdata.Eins, []string{"LECTURER"}},
+		grants{testdata.Zwei, []string{"TIMETABLER"}},
+		grants{testdata.Drei, []string{"DEANS_OFFICE"}},
+	)
+	write := func(body string, done bool) map[string]any {
+		return map[string]any{"s": f.semester, "i": f.instance, "b": body, "d": done}
+	}
+	notes := func(t *testing.T, c *graphqltest.Client) []noteRow {
+		t.Helper()
+		var out struct{ Timetable struct{ Notes []noteRow } }
+		c.MustQuery(t, notesQuery, map[string]any{"s": f.semester}, &out)
+		return out.Timetable.Notes
+	}
+
+	full := graphqltest.New(f.handler).WithToken(fullReachToken(t, f.schema, testdata.Zwei))
+	browser := graphqltest.New(f.handler).AsUser(testdata.Zwei.Mail).On(graphqltest.Browser)
+	for name, c := range map[string]*graphqltest.Client{"browser": browser, "full reach": full} {
+		t.Run(name, func(t *testing.T) {
+			var out struct{ SetTimetableNote noteRow }
+			c.MustQuery(t, noteMutation, write("  Raum klären  ", false), &out)
+			n := out.SetTimetableNote
+			if n.CourseInstanceID != f.instance || n.Body != "Raum klären" || n.Done ||
+				n.UpdatedBy == nil || *n.UpdatedBy != testdata.Zwei.Name {
+				t.Fatalf("writing answered %+v", n)
+			}
+			c.MustQuery(t, noteMutation, write("Raum klären", true), &out)
+			if got := notes(t, c); len(got) != 1 || !got[0].Done {
+				t.Fatalf("after ticking it off: %+v", got)
+			}
+
+			c.MustQuery(t, noteMutation, write("   ", false), &out)
+			if out.SetTimetableNote.Body != "" {
+				t.Errorf("removing answered %+v, want an empty note", out.SetTimetableNote)
+			}
+			if got := notes(t, c); len(got) != 0 {
+				t.Errorf("after removing: %+v, want no note", got)
+			}
+
+			unknown := map[string]any{"s": f.semester, "i": "00000000-0000-0000-0000-000000000001",
+				"b": "x", "d": false}
+			assertRefusal(t, c.Do(t, noteMutation, unknown), "INSTANCE_NOT_FOUND")
+			assertRefusal(t, c.Do(t, noteMutation, write(strings.Repeat("x", 2001), false)), "NOTE_TOO_LONG")
+		})
+	}
+
+	browser.MustQuery(t, noteMutation, write("Blocktermine offen", false), &struct{}{})
+
+	t.Run("plain token", func(t *testing.T) {
+		c := graphqltest.New(f.handler).WithToken(testdata.Zwei.Token)
+		assertRefusal(t, c.Do(t, notesQuery, map[string]any{"s": f.semester}), "FULL_REACH_REQUIRED")
+		assertRefusal(t, c.Do(t, noteMutation, write("x", false)), "FULL_REACH_REQUIRED")
+	})
+
+	t.Run("dean's office", func(t *testing.T) {
+		c := graphqltest.New(f.handler).AsUser(testdata.Drei.Mail).On(graphqltest.Browser)
+		if got := notes(t, c); len(got) != 1 || got[0].Body != "Blocktermine offen" {
+			t.Errorf("the dean's office reads %+v, want the one note", got)
+		}
+		assertRefusal(t, c.Do(t, noteMutation, write("x", false)), "FORBIDDEN")
+	})
+
+	t.Run("lecturer", func(t *testing.T) {
+		c := graphqltest.New(f.handler).AsUser(testdata.Eins.Mail).On(graphqltest.Browser)
+		assertRefusal(t, c.Do(t, notesQuery, map[string]any{"s": f.semester}), "FORBIDDEN")
+		assertRefusal(t, c.Do(t, noteMutation, write("x", false)), "FORBIDDEN")
+	})
+}
+
+// Only who reads the timetabling view may be told when it changes. The timetabling office, an
+// onlooker for everything else, may subscribe to this one kind — with full reach, like the view.
+func TestOnlyTheTimetableReadersSubscribeToItsChanges(t *testing.T) {
+	t.Parallel()
+
+	f := assignmentHandler(t,
+		grants{testdata.Eins, []string{"LECTURER"}},
+		grants{testdata.Zwei, []string{"TIMETABLER"}},
+		grants{testdata.Drei, []string{"DEANS_OFFICE"}},
+	)
+	in := map[string]any{"in": map[string]any{"kind": "TIMETABLE_CHANGED"}}
+
+	for name, c := range map[string]*graphqltest.Client{
+		"timetabler in the browser":  graphqltest.New(f.handler).AsUser(testdata.Zwei.Mail).On(graphqltest.Browser),
+		"timetabler with full reach": graphqltest.New(f.handler).WithToken(fullReachToken(t, f.schema, testdata.Zwei)),
+		"dean's office":              graphqltest.New(f.handler).AsUser(testdata.Drei.Mail).On(graphqltest.Browser),
+	} {
+		var out struct{ SubscribeNotification struct{ Kind string } }
+		c.MustQuery(t, subscribeMutation, in, &out)
+		if out.SubscribeNotification.Kind != "TIMETABLE_CHANGED" {
+			t.Errorf("%s: subscribing answered %+v", name, out.SubscribeNotification)
+		}
+	}
+
+	for name, c := range map[string]*graphqltest.Client{
+		"timetabler with a plain token": graphqltest.New(f.handler).WithToken(testdata.Zwei.Token),
+		"lecturer":                      graphqltest.New(f.handler).AsUser(testdata.Eins.Mail).On(graphqltest.Browser),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertRefusal(t, c.Do(t, subscribeMutation, in), "FORBIDDEN")
+		})
+	}
+
+	// Everything else stays closed to the timetabling office held alone.
+	zwei := graphqltest.New(f.handler).AsUser(testdata.Zwei.Mail).On(graphqltest.Browser)
+	assertRefusal(t, zwei.Do(t, subscribeMutation,
+		map[string]any{"in": map[string]any{"kind": "PHASE_ADVANCED"}}), "ONLOOKER_SUBSCRIBES")
+
+	// Its recommended set is exactly that one subscription.
+	var rec struct {
+		SubscribeRecommendedNotifications []struct{ Kind string }
+	}
+	zwei.MustQuery(t, `mutation { subscribeRecommendedNotifications { kind } }`, nil, &rec)
+	if len(rec.SubscribeRecommendedNotifications) != 1 ||
+		rec.SubscribeRecommendedNotifications[0].Kind != "TIMETABLE_CHANGED" {
+		t.Errorf("the timetabling office was recommended %+v", rec.SubscribeRecommendedNotifications)
 	}
 }

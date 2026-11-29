@@ -2,6 +2,7 @@ package graph
 
 import (
 	"errors"
+	"time"
 
 	"github.com/obcode/tallox.go/graph/model"
 	"github.com/obcode/tallox.go/internal/domain"
@@ -17,6 +18,8 @@ func timetableError(err error) error {
 		return refusal("UNAUTHENTICATED", "Nicht angemeldet.")
 	case errors.Is(err, domain.ErrTimetableForbidden), errors.Is(err, domain.ErrForbidden):
 		return refusal("FORBIDDEN", policy.TimetableReason)
+	case errors.Is(err, domain.ErrTimetableNoteTooLong):
+		return badRequest("NOTE_TOO_LONG", err.Error())
 	case errors.Is(err, domain.ErrInstanceNotFound):
 		return refusal("INSTANCE_NOT_FOUND", err.Error())
 	case semesterRefusal(err) != nil:
@@ -37,6 +40,27 @@ func timetableModel(t domain.Timetable) *model.Timetable {
 	}
 	for _, tr := range t.Transfers {
 		out.Transfers = append(out.Transfers, timetableTransferModel(tr))
+	}
+	out.Notes = make([]*model.TimetableNote, 0, len(t.Notes))
+	for _, n := range t.Notes {
+		out.Notes = append(out.Notes, timetableNoteModel(n))
+	}
+	return out
+}
+
+func timetableNoteModel(n domain.TimetableNote) *model.TimetableNote {
+	out := &model.TimetableNote{
+		CourseInstanceID: n.CourseInstanceID.String(),
+		Body:             n.Body,
+		Done:             n.Done,
+		UpdatedAt:        n.UpdatedAt,
+	}
+	if out.UpdatedAt.IsZero() {
+		out.UpdatedAt = time.Now()
+	}
+	if n.UpdatedBy != "" {
+		by := n.UpdatedBy
+		out.UpdatedBy = &by
 	}
 	return out
 }

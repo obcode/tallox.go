@@ -56,6 +56,12 @@ const (
 	NotifyPhaseAdvanced         NotificationKind = "PHASE_ADVANCED"
 	NotifyReviewCompleted       NotificationKind = "REVIEW_COMPLETED"
 	NotifyAdvanceWishResolved   NotificationKind = "ADVANCE_WISH_RESOLVED"
+	// NotifyTimetableChanged is a course instance marked as transferred to the examination
+	// office's system that has changed since (2026-11-29). Unlike every other kind it is not a fact
+	// every account may read — before publication, that the people on a cohort changed is the
+	// planning's — so only who reads the timetabling view may subscribe (policy.MayReadTimetable),
+	// and the fan-out checks the role again when it sends.
+	NotifyTimetableChanged NotificationKind = "TIMETABLE_CHANGED"
 )
 
 // NotificationKinds is every kind, in the order a screen lists them.
@@ -64,7 +70,7 @@ func NotificationKinds() []NotificationKind {
 		NotifyModuleOffered, NotifyModuleWithdrawn, NotifyDemandReleased, NotifyWishWindowChanged,
 		NotifyWishesPublished, NotifyAssignmentsPublished, NotifyConfirmationDue,
 		NotifyDesiredHoursFrozen, NotifyDesiredHoursPublished, NotifyPhaseAdvanced,
-		NotifyReviewCompleted, NotifyAdvanceWishResolved,
+		NotifyReviewCompleted, NotifyAdvanceWishResolved, NotifyTimetableChanged,
 	}
 }
 
@@ -186,6 +192,10 @@ var (
 	// ErrOnlookerSubscribes is an onlooker — a partner faculty or an observer, held alone —
 	// trying to subscribe. They read what they read in the tool and take no mail from it.
 	ErrOnlookerSubscribes = errors.New("mit dieser Rolle lassen sich keine Benachrichtigungen abonnieren")
+	// ErrTimetableSubscriptionForbidden is somebody who does not read the timetabling view asking
+	// to be told when it changes.
+	ErrTimetableSubscriptionForbidden = errors.New("nur die Stundenplanung und das Dekanat " +
+		"können Änderungen nach der Übernahme ins ZPA abonnieren")
 )
 
 // NotificationStore is what the service needs from persistence.
@@ -233,7 +243,7 @@ func (s *NotificationService) MySubscriptions(ctx context.Context, actor princip
 // and there is no argument that could name another.
 func (s *NotificationService) Subscribe(ctx context.Context, actor principal.Actor,
 	in NotificationSubscriptionInput) (*NotificationSubscription, error) {
-	if err := s.maySubscribe(actor); err != nil {
+	if err := s.maySubscribe(actor, in.Kind); err != nil {
 		return nil, err
 	}
 	resolved, err := s.resolve(ctx, actor, in)
@@ -252,12 +262,29 @@ func (s *NotificationService) Subscribe(ctx context.Context, actor principal.Act
 // subscription that can never match, which is the kind Subscribe refuses.
 func (s *NotificationService) SubscribeRecommended(ctx context.Context, actor principal.Actor,
 ) ([]NotificationSubscription, error) {
-	if err := s.maySubscribe(actor); err != nil {
-		return nil, err
+	if !actor.Authenticated() {
+		return nil, ErrNotAuthenticated
 	}
-	wanted := slices.Clone(recommendedSubscriptions)
-	if !policy.PlanningScope(actor).Empty() {
-		wanted = append(wanted, recommendedForLeads...)
+	var wanted []struct {
+		kind NotificationKind
+		set  NotificationTargetSet
+	}
+	if !policy.Onlooker(actor) {
+		wanted = slices.Clone(recommendedSubscriptions)
+		if !policy.PlanningScope(actor).Empty() {
+			wanted = append(wanted, recommendedForLeads...)
+		}
+	}
+	// The timetabling office's own: what it has transferred and has to enter again. Not for the
+	// dean's office, which reads the view and enters nothing.
+	if policy.MayMarkTimetableTransfer(actor) {
+		wanted = append(wanted, struct {
+			kind NotificationKind
+			set  NotificationTargetSet
+		}{NotifyTimetableChanged, ""})
+	}
+	if len(wanted) == 0 {
+		return nil, ErrOnlookerSubscribes
 	}
 	if err := s.room(ctx, actor, len(wanted)); err != nil {
 		return nil, err
@@ -321,9 +348,18 @@ func (s *NotificationService) Pause(ctx context.Context, actor principal.Actor, 
 	return s.store.SetPausedUntil(ctx, actor.ID, until)
 }
 
-func (s *NotificationService) maySubscribe(actor principal.Actor) error {
+// maySubscribe decides by the kind: the changes of the timetable for who reads the timetabling
+// view — the timetabling office is an onlooker otherwise, and this is its one subscription — and
+// everything else for everybody who is not an onlooker.
+func (s *NotificationService) maySubscribe(actor principal.Actor, kind NotificationKind) error {
 	if !actor.Authenticated() {
 		return ErrNotAuthenticated
+	}
+	if kind == NotifyTimetableChanged {
+		if !policy.MayReadTimetable(actor) {
+			return ErrTimetableSubscriptionForbidden
+		}
+		return nil
 	}
 	if policy.Onlooker(actor) {
 		return ErrOnlookerSubscribes

@@ -42,6 +42,36 @@ func (q *Queries) ClearTimetableTransfer(ctx context.Context, arg ClearTimetable
 	return found, err
 }
 
+const deleteTimetableNote = `-- name: DeleteTimetableNote :one
+WITH gone AS (
+    DELETE FROM timetable_note n
+     USING course_instance ci
+     WHERE n.course_instance_id = ci.id
+       AND ci.id = $1::uuid
+       AND ci.semester_id = $2::uuid
+    RETURNING n.course_instance_id
+)
+SELECT EXISTS (
+    SELECT 1 FROM course_instance ci
+     WHERE ci.id = $1::uuid
+       AND ci.semester_id = $2::uuid
+)::boolean AS found
+`
+
+type DeleteTimetableNoteParams struct {
+	CourseInstanceID uuid.UUID
+	SemesterID       uuid.UUID
+}
+
+// Remove the note of one instance. Answers whether the instance is one of the semester's, with a
+// note or without.
+func (q *Queries) DeleteTimetableNote(ctx context.Context, arg DeleteTimetableNoteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteTimetableNote, arg.CourseInstanceID, arg.SemesterID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const markTimetableTransferred = `-- name: MarkTimetableTransferred :one
 
 INSERT INTO timetable_transfer (course_instance_id, transferred_by, snapshot)
@@ -78,6 +108,93 @@ func (q *Queries) MarkTimetableTransferred(ctx context.Context, arg MarkTimetabl
 	var course_instance_id uuid.UUID
 	err := row.Scan(&course_instance_id)
 	return course_instance_id, err
+}
+
+const setTimetableNote = `-- name: SetTimetableNote :one
+INSERT INTO timetable_note (course_instance_id, body, done, updated_by)
+SELECT ci.id, $1::text, $2::boolean, $3::uuid
+  FROM course_instance ci
+ WHERE ci.id = $4::uuid
+   AND ci.semester_id = $5::uuid
+ON CONFLICT (course_instance_id) DO UPDATE
+   SET body = EXCLUDED.body,
+       done = EXCLUDED.done,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = now()
+RETURNING course_instance_id, updated_at
+`
+
+type SetTimetableNoteParams struct {
+	Body             string
+	Done             bool
+	PersonID         uuid.UUID
+	CourseInstanceID uuid.UUID
+	SemesterID       uuid.UUID
+}
+
+type SetTimetableNoteRow struct {
+	CourseInstanceID uuid.UUID
+	UpdatedAt        time.Time
+}
+
+// Write the note of one instance of the semester. No row back means the instance is not one of
+// the semester's.
+func (q *Queries) SetTimetableNote(ctx context.Context, arg SetTimetableNoteParams) (SetTimetableNoteRow, error) {
+	row := q.db.QueryRow(ctx, setTimetableNote,
+		arg.Body,
+		arg.Done,
+		arg.PersonID,
+		arg.CourseInstanceID,
+		arg.SemesterID,
+	)
+	var i SetTimetableNoteRow
+	err := row.Scan(&i.CourseInstanceID, &i.UpdatedAt)
+	return i, err
+}
+
+const timetableNotesOfSemester = `-- name: TimetableNotesOfSemester :many
+SELECT n.course_instance_id, n.body, n.done, n.updated_at, p.name AS updated_by_name
+  FROM timetable_note n
+  JOIN course_instance ci ON ci.id = n.course_instance_id
+  LEFT JOIN person p ON p.id = n.updated_by
+ WHERE ci.semester_id = $1::uuid
+ ORDER BY n.course_instance_id
+`
+
+type TimetableNotesOfSemesterRow struct {
+	CourseInstanceID uuid.UUID
+	Body             string
+	Done             bool
+	UpdatedAt        time.Time
+	UpdatedByName    *string
+}
+
+// Every note of a semester (migration 20261129180000). Behind policy.MayReadTimetable like the rest
+// of the view.
+func (q *Queries) TimetableNotesOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableNotesOfSemesterRow, error) {
+	rows, err := q.db.Query(ctx, timetableNotesOfSemester, semesterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TimetableNotesOfSemesterRow{}
+	for rows.Next() {
+		var i TimetableNotesOfSemesterRow
+		if err := rows.Scan(
+			&i.CourseInstanceID,
+			&i.Body,
+			&i.Done,
+			&i.UpdatedAt,
+			&i.UpdatedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const timetableReviewProgress = `-- name: TimetableReviewProgress :one

@@ -64,6 +64,13 @@ enum NotificationKind {
   the module turned out not to be offered there.
   """
   ADVANCE_WISH_RESOLVED
+  """
+  A course instance marked as transferred to the examination office's system has changed since:
+  which aspects, never who. For the timetabling office and the dean's office only — before the
+  assignments are published that a cohort's teachers changed is the planning's business. Checked
+  again when the mail goes out: a subscription does not outlive the role.
+  """
+  TIMETABLE_CHANGED
 }
 
 """

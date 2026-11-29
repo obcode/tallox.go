@@ -1877,6 +1877,23 @@ type Timetable struct {
 	ReviewsComplete bool `json:"reviewsComplete"`
 	// Every marked course instance of the semester, in no particular order.
 	Transfers []*TimetableTransfer `json:"transfers"`
+	// Every note of the semester, one per course instance that has one, in no particular order.
+	Notes []*TimetableNote `json:"notes"`
+}
+
+// The timetabling office's note on one course instance: a text for itself — a room to settle, block
+// dates still open — and whether it is done. One per instance, shared by everybody with the role.
+type TimetableNote struct {
+	// The course instance, the same id as `CourseInstance.id`.
+	CourseInstanceID string `json:"courseInstanceId"`
+	// The text, empty when the note has just been removed.
+	Body string `json:"body"`
+	// Whether it is done.
+	Done bool `json:"done"`
+	// When it was last written.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Who wrote it last, by name, or `null` when that account no longer exists or the note was removed.
+	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
 // A course instance marked as transferred to the examination office's system.
@@ -2734,6 +2751,11 @@ const (
 	// One of your advance wishes has been resolved by its programme's release: it became a wish, or
 	// the module turned out not to be offered there.
 	NotificationKindAdvanceWishResolved NotificationKind = "ADVANCE_WISH_RESOLVED"
+	// A course instance marked as transferred to the examination office's system has changed since:
+	// which aspects, never who. For the timetabling office and the dean's office only — before the
+	// assignments are published that a cohort's teachers changed is the planning's business. Checked
+	// again when the mail goes out: a subscription does not outlive the role.
+	NotificationKindTimetableChanged NotificationKind = "TIMETABLE_CHANGED"
 )
 
 var AllNotificationKind = []NotificationKind{
@@ -2749,11 +2771,12 @@ var AllNotificationKind = []NotificationKind{
 	NotificationKindPhaseAdvanced,
 	NotificationKindReviewCompleted,
 	NotificationKindAdvanceWishResolved,
+	NotificationKindTimetableChanged,
 }
 
 func (e NotificationKind) IsValid() bool {
 	switch e {
-	case NotificationKindModuleOffered, NotificationKindModuleWithdrawn, NotificationKindDemandReleased, NotificationKindWishWindowChanged, NotificationKindWishesPublished, NotificationKindAssignmentsPublished, NotificationKindConfirmationDue, NotificationKindDesiredHoursFrozen, NotificationKindDesiredHoursPublished, NotificationKindPhaseAdvanced, NotificationKindReviewCompleted, NotificationKindAdvanceWishResolved:
+	case NotificationKindModuleOffered, NotificationKindModuleWithdrawn, NotificationKindDemandReleased, NotificationKindWishWindowChanged, NotificationKindWishesPublished, NotificationKindAssignmentsPublished, NotificationKindConfirmationDue, NotificationKindDesiredHoursFrozen, NotificationKindDesiredHoursPublished, NotificationKindPhaseAdvanced, NotificationKindReviewCompleted, NotificationKindAdvanceWishResolved, NotificationKindTimetableChanged:
 		return true
 	}
 	return false

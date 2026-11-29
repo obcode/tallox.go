@@ -554,6 +554,55 @@ OBSERVER            full reach   —                REVIEW           published  
 OBSERVER            full reach   —                FINAL            published    yes   no       no       no       own only
 
 
+TIMETABLER          interactive  —                DEMAND_PLANNING  unpublished  yes   no       no       no       own only
+TIMETABLER          interactive  —                WISHES           unpublished  yes   no       no       no       own only
+TIMETABLER          interactive  —                ASSIGNMENT       unpublished  yes   no       no       no       own only
+TIMETABLER          interactive  —                REVIEW           unpublished  yes   no       no       no       own only
+TIMETABLER          interactive  —                FINAL            unpublished  yes   no       no       no       own only
+TIMETABLER          interactive  —                DEMAND_PLANNING  in group 1   yes   no       no       no       own only
+TIMETABLER          interactive  —                WISHES           in group 1   yes   no       no       no       own only
+TIMETABLER          interactive  —                ASSIGNMENT       in group 1   yes   no       no       no       own only
+TIMETABLER          interactive  —                REVIEW           in group 1   yes   no       no       no       own only
+TIMETABLER          interactive  —                FINAL            in group 1   yes   no       no       no       own only
+TIMETABLER          interactive  —                DEMAND_PLANNING  published    yes   no       no       no       own only
+TIMETABLER          interactive  —                WISHES           published    yes   no       no       no       own only
+TIMETABLER          interactive  —                ASSIGNMENT       published    yes   no       no       no       own only
+TIMETABLER          interactive  —                REVIEW           published    yes   no       no       no       own only
+TIMETABLER          interactive  —                FINAL            published    yes   no       no       no       own only
+
+TIMETABLER          token        —                DEMAND_PLANNING  unpublished  yes   no       no       no       own only
+TIMETABLER          token        —                WISHES           unpublished  yes   no       no       no       own only
+TIMETABLER          token        —                ASSIGNMENT       unpublished  yes   no       no       no       own only
+TIMETABLER          token        —                REVIEW           unpublished  yes   no       no       no       own only
+TIMETABLER          token        —                FINAL            unpublished  yes   no       no       no       own only
+TIMETABLER          token        —                DEMAND_PLANNING  in group 1   yes   no       no       no       own only
+TIMETABLER          token        —                WISHES           in group 1   yes   no       no       no       own only
+TIMETABLER          token        —                ASSIGNMENT       in group 1   yes   no       no       no       own only
+TIMETABLER          token        —                REVIEW           in group 1   yes   no       no       no       own only
+TIMETABLER          token        —                FINAL            in group 1   yes   no       no       no       own only
+TIMETABLER          token        —                DEMAND_PLANNING  published    yes   no       no       no       own only
+TIMETABLER          token        —                WISHES           published    yes   no       no       no       own only
+TIMETABLER          token        —                ASSIGNMENT       published    yes   no       no       no       own only
+TIMETABLER          token        —                REVIEW           published    yes   no       no       no       own only
+TIMETABLER          token        —                FINAL            published    yes   no       no       no       own only
+
+TIMETABLER          full reach   —                DEMAND_PLANNING  unpublished  yes   no       no       no       own only
+TIMETABLER          full reach   —                WISHES           unpublished  yes   no       no       no       own only
+TIMETABLER          full reach   —                ASSIGNMENT       unpublished  yes   no       no       no       own only
+TIMETABLER          full reach   —                REVIEW           unpublished  yes   no       no       no       own only
+TIMETABLER          full reach   —                FINAL            unpublished  yes   no       no       no       own only
+TIMETABLER          full reach   —                DEMAND_PLANNING  in group 1   yes   no       no       no       own only
+TIMETABLER          full reach   —                WISHES           in group 1   yes   no       no       no       own only
+TIMETABLER          full reach   —                ASSIGNMENT       in group 1   yes   no       no       no       own only
+TIMETABLER          full reach   —                REVIEW           in group 1   yes   no       no       no       own only
+TIMETABLER          full reach   —                FINAL            in group 1   yes   no       no       no       own only
+TIMETABLER          full reach   —                DEMAND_PLANNING  published    yes   no       no       no       own only
+TIMETABLER          full reach   —                WISHES           published    yes   no       no       no       own only
+TIMETABLER          full reach   —                ASSIGNMENT       published    yes   no       no       no       own only
+TIMETABLER          full reach   —                REVIEW           published    yes   no       no       no       own only
+TIMETABLER          full reach   —                FINAL            published    yes   no       no       no       own only
+
+
 ADMIN               interactive  —                DEMAND_PLANNING  unpublished  yes   no       no       no       own only
 ADMIN               interactive  —                WISHES           unpublished  yes   no       no       no       own only
 ADMIN               interactive  —                ASSIGNMENT       unpublished  yes   no       no       no       own only

@@ -136,11 +136,13 @@ An assignment is visible if and only if
     (semester.assignments_published_at IS NOT NULL), or
   · the person is responsible for it — they lead the study programme whose demand the instance
     is, or the subject group the instance's module belongs to, or they are the dean's office
-    — and then only with full reach (a browser session or a full-reach token), never through a
-    plain Personal Access Token.
+    or the timetabling office — and then only with full reach (a browser session or a
+    full-reach token), never through a plain Personal Access Token.
 
-Word for word the wish rule with one noun changed, and deliberately so: two rules that read the
-same are two rules a reader can hold in their head at once. What differs is why they exist.
+Almost word for word the wish rule with one noun changed, and deliberately so: two rules that
+read the same are two rules a reader can hold in their head at once. What differs is why they
+exist — and the timetabling office (TIMETABLER, 2026-11-29), which reads every assignment early
+because the timetable is started before the plan is published, and no wish at all.
 
 Why this one exists
 -------------------

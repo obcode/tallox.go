@@ -135,7 +135,8 @@ func wishHandler(t *testing.T, people ...grants) wishFixture {
 		Wishes:        domain.NewWishService(store.NewWishes(s.Pool), planning),
 		Marks:         domain.NewPlanningMarkService(store.NewPlanningMarks(s.Pool), planning),
 		// The desired hours overview carries the assigned load beside each figure.
-		Staffing: domain.NewAssignmentService(store.NewAssignments(s.Pool), planning),
+		Staffing:   domain.NewAssignmentService(store.NewAssignments(s.Pool), planning),
+		Timetables: domain.NewTimetableService(store.NewAssignments(s.Pool), planning),
 	})
 	return f
 }

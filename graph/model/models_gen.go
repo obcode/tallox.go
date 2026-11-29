@@ -1859,6 +1859,40 @@ type TeachingLoadShare struct {
 	ExternalHours float64 `json:"externalHours"`
 }
 
+// The timetabling view of one semester: how far the planning is, and the marks.
+//
+// The rows themselves are `courseInstances(semester:)` with `assignments(semester:)`.
+type Timetable struct {
+	// The semester, `2026-WS`.
+	Semester string `json:"semester"`
+	// Whether the assignments of the semester are published. Until they are, what the view shows has
+	// not been announced to the faculty and may still change.
+	AssignmentsPublished bool `json:"assignmentsPublished"`
+	// How many study programmes have demand in this semester.
+	Programmes int `json:"programmes"`
+	// How many of them have announced their review as done.
+	Reviewed int `json:"reviewed"`
+	// Whether every study programme with demand has announced its review as done. Until then the view
+	// is preliminary. `false` for a semester without demand.
+	ReviewsComplete bool `json:"reviewsComplete"`
+	// Every marked course instance of the semester, in no particular order.
+	Transfers []*TimetableTransfer `json:"transfers"`
+}
+
+// A course instance marked as transferred to the examination office's system.
+type TimetableTransfer struct {
+	// The course instance, the same id as `CourseInstance.id`.
+	CourseInstanceID string `json:"courseInstanceId"`
+	// When it was last marked.
+	TransferredAt time.Time `json:"transferredAt"`
+	// Who marked it, by name, or `null` when that account no longer exists.
+	TransferredBy *string `json:"transferredBy,omitempty"`
+	// Whether the instance has changed since it was marked: `changes` is not empty.
+	ChangedSince bool `json:"changedSince"`
+	// What has changed since, empty while the mark holds.
+	Changes []TimetableChange `json:"changes"`
+}
+
 // One person's interest in one course instance.
 //
 // Points at an **instance** and never at one of its parts. "One holds the lecture, another the
@@ -2888,6 +2922,85 @@ func (e *Term) UnmarshalJSON(b []byte) error {
 }
 
 func (e Term) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// One aspect of a course instance that has changed since it was marked as transferred.
+type TimetableChange string
+
+const (
+	// The cohort letter (IF1 became IF1A).
+	TimetableChangeTrack TimetableChange = "TRACK"
+	// The seminar title of the cohort.
+	TimetableChangeTopic TimetableChange = "TOPIC"
+	// Weekly or block.
+	TimetableChangeDelivery TimetableChange = "DELIVERY"
+	// The listing as a course in English (CiE).
+	TimetableChangeCie TimetableChange = "CIE"
+	// Whether the cohort is taught in English.
+	TimetableChangeLanguage TimetableChange = "LANGUAGE"
+	// Whether another study programme's event covers the cohort.
+	TimetableChangeCoverage TimetableChange = "COVERAGE"
+	// A part added, removed, divided, shared with the sibling cohorts, or taught by another faculty.
+	TimetableChangeParts TimetableChange = "PARTS"
+	// The teaching hours of a part.
+	TimetableChangeHours TimetableChange = "HOURS"
+	// Who holds a part.
+	TimetableChangeAssignees TimetableChange = "ASSIGNEES"
+)
+
+var AllTimetableChange = []TimetableChange{
+	TimetableChangeTrack,
+	TimetableChangeTopic,
+	TimetableChangeDelivery,
+	TimetableChangeCie,
+	TimetableChangeLanguage,
+	TimetableChangeCoverage,
+	TimetableChangeParts,
+	TimetableChangeHours,
+	TimetableChangeAssignees,
+}
+
+func (e TimetableChange) IsValid() bool {
+	switch e {
+	case TimetableChangeTrack, TimetableChangeTopic, TimetableChangeDelivery, TimetableChangeCie, TimetableChangeLanguage, TimetableChangeCoverage, TimetableChangeParts, TimetableChangeHours, TimetableChangeAssignees:
+		return true
+	}
+	return false
+}
+
+func (e TimetableChange) String() string {
+	return string(e)
+}
+
+func (e *TimetableChange) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TimetableChange(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TimetableChange", str)
+	}
+	return nil
+}
+
+func (e TimetableChange) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TimetableChange) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TimetableChange) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

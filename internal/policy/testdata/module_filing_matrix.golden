@@ -111,6 +111,10 @@ OBSERVER            interactive   —       no          no       no       no    
 OBSERVER            token         —       no          no       no       no     no     no
 OBSERVER            full reach    —       no          no       no       no     no     no
 
+TIMETABLER          interactive   —       no          no       no       no     no     no
+TIMETABLER          token         —       no          no       no       no     no     no
+TIMETABLER          full reach    —       no          no       no       no     no     no
+
 ADMIN               interactive   —       yes         yes      yes      yes    yes    yes
 ADMIN               token         —       no          no       no       no     no     no
 ADMIN               full reach    —       yes         yes      yes      yes    yes    yes

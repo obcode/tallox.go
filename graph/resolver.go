@@ -49,6 +49,10 @@ type Resolver struct {
 	// `r.Assignments` inside every mutation resolver. Wishes lives with exactly that and the
 	// comment above it exists to explain why its two halves do not match; once was enough.
 	Staffing *domain.AssignmentService
+	// Timetables is the timetabling view: the marks "transferred to the examination office".
+	// Plural for the reason Staffing is not called Assignments: `Timetable` is the generated
+	// queryResolver method for the `timetable` field.
+	Timetables *domain.TimetableService
 	// Expertise is the competence profile: who can teach which module, and who would like to.
 	//
 	// Named for what it is rather than for its type, for the reason Staffing is: `Competences` is

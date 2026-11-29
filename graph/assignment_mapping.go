@@ -114,6 +114,8 @@ func assignmentError(err error) error {
 		return refusal("PARTNER_READS_ONLY", policy.PartnerReason)
 	case errors.Is(err, domain.ErrObserverWritesNothing):
 		return refusal("OBSERVER_READS_ONLY", policy.ObserverReason)
+	case errors.Is(err, domain.ErrTimetablerWritesNothing):
+		return refusal("TIMETABLER_READS_ONLY", policy.TimetablerReason)
 	case errors.Is(err, domain.ErrNothingToConfirm):
 		return refusal("NOTHING_TO_CONFIRM", err.Error())
 	case errors.Is(err, domain.ErrPartNotFound):

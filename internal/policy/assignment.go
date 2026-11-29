@@ -235,6 +235,13 @@ func AssignmentVisibility(actor principal.Actor, s SemesterState) AssignmentFilt
 //
 // ADMIN is deliberately absent, as everywhere else. Administering the system is a different job
 // from planning with it.
+//
+// TIMETABLER is on it (2026-11-29), across all programmes: the timetable is started while the
+// plan is still being reviewed, and the timetabling office reads what has been decided so far,
+// marked as not yet published. It plans nothing, so it is added here and not to PlanningScope.
 func UnpublishedAssignmentScope(a principal.Actor) (ProgrammeScope, SubjectGroupScope) {
+	if RolesOf(a).Has(RoleTimetabler) {
+		return ProgrammeScope{All: true}, AssignmentScope(a)
+	}
 	return PlanningScope(a), AssignmentScope(a)
 }

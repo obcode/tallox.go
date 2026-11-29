@@ -18,6 +18,7 @@ import (
 //	DEANS_OFFICE        Dekanat
 //	PARTNER_READER      Partnerfakultät
 //	OBSERVER            Einsicht
+//	TIMETABLER          Stundenplanung
 //	ADMIN               Administration
 //
 // That table is the only German in this package, and it is here so that nobody has to
@@ -63,6 +64,14 @@ const (
 	// a lot" that stays off every exception list the faculty's colleagues were promised.
 	RoleObserver Role = "OBSERVER"
 
+	// RoleTimetabler builds the timetable from the finished planning and enters it, by hand, into
+	// the examination office's system. Faculty-wide, unscoped, permanent. See timetable.go: it reads
+	// every assignment — before publication too, with full reach, because the timetable has to be
+	// started before the plan is announced — and marks which course instances it has transferred.
+	// Held alone it reads no wishes, desired or assigned hours of others (an Onlooker for those)
+	// and writes nothing else.
+	RoleTimetabler Role = "TIMETABLER"
+
 	// RoleAdmin administers users, roles and tokens.
 	//
 	// Deliberately NOT a reader of unpublished wishes — see mayReadUnpublishedWishes. Running
@@ -85,6 +94,7 @@ func AllRoles() []Role {
 		RoleDeansOffice,
 		RolePartnerReader,
 		RoleObserver,
+		RoleTimetabler,
 		RoleAdmin,
 	}
 }

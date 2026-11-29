@@ -6,7 +6,7 @@
 A role somebody holds. Everybody holds `LECTURER`; the others come on top of it.
 
 The values are English. The interface shows the German terms the faculty uses: Dozierende,
-Fachgruppenleitung, Studiengangsleitung, Dekanat, Partnerfakultät, Einsicht.
+Fachgruppenleitung, Studiengangsleitung, Dekanat, Partnerfakultät, Einsicht, Stundenplanung.
 """
 enum Role {
   "Teaches, keeps a profile and a competence profile, registers interest in instances."
@@ -34,6 +34,15 @@ enum Role {
   (`OBSERVER_GRANT_MUST_EXPIRE`). On no exception list of the confidentiality rule.
   """
   OBSERVER
+  """
+  The timetabling office: builds the timetable from the planning and enters it, by hand, into the
+  examination office's system. Reads every assignment of every programme — before publication too,
+  with full reach — and the timetable view (`timetable`), and marks which course instances it has
+  transferred (`markTimetableTransferred`, `clearTimetableTransfer`). Held alone it reads no other people's wishes, desired or
+  assigned teaching hours, not even published ones, and writes nothing else
+  (`TIMETABLER_READS_ONLY`). Faculty-wide and permanent.
+  """
+  TIMETABLER
   "Administers people, roles and tokens. Not a reader of unpublished wishes."
   ADMIN
 }

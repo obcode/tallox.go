@@ -132,7 +132,7 @@ var (
 )
 
 // SelfGrantMustExpireReason is what that refusal says.
-const SelfGrantMustExpireReason = "Leitungs- und Dekanatsrollen kannst Du Dir selbst nur " +
+const SelfGrantMustExpireReason = "Leitungs-, Dekanats- und Stundenplanungsrollen kannst Du Dir selbst nur " +
 	"befristet geben. Bitte ein Ablaufdatum setzen (höchstens 30 Tage)."
 
 // ObserverGrantMustExpireReason is what ErrObserverGrantMustExpire says to the administrator.
@@ -144,9 +144,11 @@ const AdminGrantMustNotExpireReason = "Die Administrationsrolle lässt sich nich
 	"sie ist die Rolle, die alle anderen wieder hereinlässt. Entweder ohne Ablaufdatum oder gar nicht."
 
 // readsUnpublishedWishes are the roles an administrator may give themselves only with an expiry:
-// each of them reads other people's wishes before publication.
+// each of them reads other people's wishes before publication — or, TIMETABLER, every assignment
+// before publication, which is the same kind of threshold (2026-11-29).
 var readsUnpublishedWishes = []policy.Role{
 	policy.RoleDeansOffice, policy.RoleSubjectGroupLead, policy.RoleProgrammeLead,
+	policy.RoleTimetabler,
 }
 
 // LastAdminReason is what that refusal says to the person reading it.

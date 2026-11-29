@@ -27,6 +27,9 @@ var (
 	ErrPartnerWritesNothing = errors.New("a partner faculty reads the planning and writes nothing")
 	// ErrObserverWritesNothing is the same for an account that holds only OBSERVER.
 	ErrObserverWritesNothing = errors.New("an observer reads the planning and writes nothing")
+	// ErrTimetablerWritesNothing is the same for an account that holds only TIMETABLER. Its one
+	// write, the transfer mark, does not go through onlookerRefusal.
+	ErrTimetablerWritesNothing = errors.New("the timetabling office reads the planning and writes nothing else")
 	// ErrDesiredHoursOutOfRange is a figure below zero or above any teaching position.
 	ErrDesiredHoursOutOfRange = errors.New(
 		"die gewünschten SWS müssen zwischen 0 und 40 liegen, in halben Stunden")
@@ -319,6 +322,8 @@ func onlookerRefusal(actor principal.Actor) error {
 		return ErrPartnerWritesNothing
 	case policy.ObserverOnly(actor):
 		return ErrObserverWritesNothing
+	case policy.TimetablerOnly(actor):
+		return ErrTimetablerWritesNothing
 	default:
 		return nil
 	}

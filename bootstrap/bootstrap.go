@@ -109,6 +109,8 @@ type Options struct {
 	// Staffing is the assignment phase, on the same terms. Named as it is in graph.Resolver, for
 	// the collision explained there.
 	Staffing *domain.AssignmentService
+	// Timetables is the timetabling view, on the same terms and named as in graph.Resolver.
+	Timetables *domain.TimetableService
 	// Expertise is the competence profile, on the same terms and named as in graph.Resolver.
 	Expertise *domain.CompetenceService
 	// Marks is what opens and closes the planning, on the same terms.
@@ -358,6 +360,7 @@ func Serve(build buildinfo.Info) {
 	subjectGroups := domain.NewSubjectGroupService(store.NewSubjectGroups(pool))
 	wishes := domain.NewWishService(store.NewWishes(pool), planning)
 	staffing := domain.NewAssignmentService(store.NewAssignments(pool), planning)
+	timetables := domain.NewTimetableService(store.NewAssignments(pool), planning)
 	expertise := domain.NewCompetenceService(store.NewCompetences(pool))
 	marks := domain.NewPlanningMarkService(store.NewPlanningMarks(pool), planning)
 	imports := domain.NewZPASyncService(zpaCache, zpaSource, store.NewZPALock(pool), catalogueProjection)
@@ -405,6 +408,7 @@ func Serve(build buildinfo.Info) {
 			SubjectGroups: subjectGroups,
 			Wishes:        wishes,
 			Staffing:      staffing,
+			Timetables:    timetables,
 			Expertise:     expertise,
 			Marks:         marks,
 			Access:        access,
@@ -700,6 +704,7 @@ func graphqlHandler(opts Options) http.Handler {
 			SubjectGroups: opts.SubjectGroups,
 			Wishes:        opts.Wishes,
 			Staffing:      opts.Staffing,
+			Timetables:    opts.Timetables,
 			Expertise:     opts.Expertise,
 			Marks:         opts.Marks,
 			Access:        opts.Access,

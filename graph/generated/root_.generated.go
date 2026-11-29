@@ -476,6 +476,7 @@ type ComplexityRoot struct {
 		ChangeLocalModule                 func(childComplexity int, id string, input model.LocalModuleInput) int
 		ChangeLocalTeacher                func(childComplexity int, id string, input model.LocalTeacherInput) int
 		ClearAssignment                   func(childComplexity int, id string) int
+		ClearTimetableTransfer            func(childComplexity int, semester string, courseInstance string) int
 		ConfirmMyAssignments              func(childComplexity int, semester string) int
 		CopyDemandFromSemester            func(childComplexity int, from string, to string, programme string) int
 		CorrectDesiredTeachingHours       func(childComplexity int, semester string, person string, minHours *float64, maxHours *float64, note *string) int
@@ -488,6 +489,7 @@ type ComplexityRoot struct {
 		DivideInstancePart                func(childComplexity int, id string, teachingHours float64) int
 		DuplicateCourseInstance           func(childComplexity int, id string, track string, sourceTrack *string) int
 		FreezeDesiredHours                func(childComplexity int, code string) int
+		MarkTimetableTransferred          func(childComplexity int, semester string, courseInstance string) int
 		PauseNotifications                func(childComplexity int, until *model.Date) int
 		PlanDemand                        func(childComplexity int, semester string, programme string, entries []*model.DemandEntryInput, dryRun bool) int
 		ProjectZpaCatalogue               func(childComplexity int) int
@@ -691,6 +693,7 @@ type ComplexityRoot struct {
 		TeacherAccounts             func(childComplexity int) int
 		Teachers                    func(childComplexity int, search *string, includeInactive *bool) int
 		TeachingLoad                func(childComplexity int, semester string) int
+		Timetable                   func(childComplexity int, semester string) int
 		WishWindows                 func(childComplexity int, semester string) int
 		Wishes                      func(childComplexity int, semester string, programme *string, module *string, instance *string, person *string) int
 		ZpaCatalogueProjections     func(childComplexity int, limit *int) int
@@ -806,6 +809,23 @@ type ComplexityRoot struct {
 		InstanceCount     func(childComplexity int) int
 		PartsWithoutHours func(childComplexity int) int
 		TeachingHours     func(childComplexity int) int
+	}
+
+	Timetable struct {
+		AssignmentsPublished func(childComplexity int) int
+		Programmes           func(childComplexity int) int
+		Reviewed             func(childComplexity int) int
+		ReviewsComplete      func(childComplexity int) int
+		Semester             func(childComplexity int) int
+		Transfers            func(childComplexity int) int
+	}
+
+	TimetableTransfer struct {
+		ChangedSince     func(childComplexity int) int
+		Changes          func(childComplexity int) int
+		CourseInstanceID func(childComplexity int) int
+		TransferredAt    func(childComplexity int) int
+		TransferredBy    func(childComplexity int) int
 	}
 
 	Wish struct {
@@ -2792,6 +2812,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ClearAssignment(childComplexity, args["id"].(string)), true
+	case "Mutation.clearTimetableTransfer":
+		if e.ComplexityRoot.Mutation.ClearTimetableTransfer == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_clearTimetableTransfer_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ClearTimetableTransfer(childComplexity, args["semester"].(string), args["courseInstance"].(string)), true
 	case "Mutation.confirmMyAssignments":
 		if e.ComplexityRoot.Mutation.ConfirmMyAssignments == nil {
 			break
@@ -2924,6 +2955,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.FreezeDesiredHours(childComplexity, args["code"].(string)), true
+	case "Mutation.markTimetableTransferred":
+		if e.ComplexityRoot.Mutation.MarkTimetableTransferred == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_markTimetableTransferred_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MarkTimetableTransferred(childComplexity, args["semester"].(string), args["courseInstance"].(string)), true
 	case "Mutation.pauseNotifications":
 		if e.ComplexityRoot.Mutation.PauseNotifications == nil {
 			break
@@ -4433,6 +4475,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.TeachingLoad(childComplexity, args["semester"].(string)), true
+	case "Query.timetable":
+		if e.ComplexityRoot.Query.Timetable == nil {
+			break
+		}
+
+		args, err := ec.field_Query_timetable_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Timetable(childComplexity, args["semester"].(string)), true
 	case "Query.wishWindows":
 		if e.ComplexityRoot.Query.WishWindows == nil {
 			break
@@ -4949,6 +5002,74 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TeachingLoadShare.TeachingHours(childComplexity), true
+
+	case "Timetable.assignmentsPublished":
+		if e.ComplexityRoot.Timetable.AssignmentsPublished == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.AssignmentsPublished(childComplexity), true
+	case "Timetable.programmes":
+		if e.ComplexityRoot.Timetable.Programmes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.Programmes(childComplexity), true
+	case "Timetable.reviewed":
+		if e.ComplexityRoot.Timetable.Reviewed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.Reviewed(childComplexity), true
+	case "Timetable.reviewsComplete":
+		if e.ComplexityRoot.Timetable.ReviewsComplete == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.ReviewsComplete(childComplexity), true
+	case "Timetable.semester":
+		if e.ComplexityRoot.Timetable.Semester == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.Semester(childComplexity), true
+	case "Timetable.transfers":
+		if e.ComplexityRoot.Timetable.Transfers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.Transfers(childComplexity), true
+
+	case "TimetableTransfer.changedSince":
+		if e.ComplexityRoot.TimetableTransfer.ChangedSince == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableTransfer.ChangedSince(childComplexity), true
+	case "TimetableTransfer.changes":
+		if e.ComplexityRoot.TimetableTransfer.Changes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableTransfer.Changes(childComplexity), true
+	case "TimetableTransfer.courseInstanceId":
+		if e.ComplexityRoot.TimetableTransfer.CourseInstanceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableTransfer.CourseInstanceID(childComplexity), true
+	case "TimetableTransfer.transferredAt":
+		if e.ComplexityRoot.TimetableTransfer.TransferredAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableTransfer.TransferredAt(childComplexity), true
+	case "TimetableTransfer.transferredBy":
+		if e.ComplexityRoot.TimetableTransfer.TransferredBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableTransfer.TransferredBy(childComplexity), true
 
 	case "Wish.cie":
 		if e.ComplexityRoot.Wish.Cie == nil {
@@ -5853,8 +5974,8 @@ extend type Mutation {
 
   Refused with ` + "`" + `LAST_ADMIN` + "`" + ` when it would leave the installation with nobody who can
   administer it, and with ` + "`" + `SELF_GRANT_MUST_EXPIRE` + "`" + ` when an administrator adds ` + "`" + `DEANS_OFFICE` + "`" + `,
-  ` + "`" + `SUBJECT_GROUP_LEAD` + "`" + ` or ` + "`" + `PROGRAMME_LEAD` + "`" + ` to their own set without ` + "`" + `expiresAt` + "`" + `: each of those reads
-  other people's unpublished wishes, and an administrator who has to look does so for a limited
+  ` + "`" + `SUBJECT_GROUP_LEAD` + "`" + `, ` + "`" + `PROGRAMME_LEAD` + "`" + ` or ` + "`" + `TIMETABLER` + "`" + ` to their own set without ` + "`" + `expiresAt` + "`" + `: each of
+  those reads other people's unpublished wishes or assignments, and an administrator who has to look does so for a limited
   time, listed in the nightly access report.
 
   ` + "`" + `OBSERVER` + "`" + ` is added only with ` + "`" + `expiresAt` + "`" + ` (` + "`" + `OBSERVER_GRANT_MUST_EXPIRE` + "`" + `), for anybody. A call
@@ -9213,6 +9334,11 @@ enum ScopeArea {
 
   ` + "`" + `freezeDesiredHours` + "`" + `, ` + "`" + `publishDesiredHours` + "`" + `, ` + "`" + `correctDesiredTeachingHours` + "`" + `,
 
+  # The timetabling view and its mark, both @fullReach: the view sits beside unpublished
+  # assignments, and the mark's refusals answer which instances a semester holds.
+
+  ` + "`" + `timetable` + "`" + `, ` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `,
+
   # Announcements: reading them is open to every door, previewing and sending is
   # @interactiveOnly — a mail to the faculty in somebody's name belongs to a sign-in.
 
@@ -9640,7 +9766,7 @@ extend type Mutation {
 A role somebody holds. Everybody holds ` + "`" + `LECTURER` + "`" + `; the others come on top of it.
 
 The values are English. The interface shows the German terms the faculty uses: Dozierende,
-Fachgruppenleitung, Studiengangsleitung, Dekanat, Partnerfakultät, Einsicht.
+Fachgruppenleitung, Studiengangsleitung, Dekanat, Partnerfakultät, Einsicht, Stundenplanung.
 """
 enum Role {
   "Teaches, keeps a profile and a competence profile, registers interest in instances."
@@ -9668,6 +9794,15 @@ enum Role {
   (` + "`" + `OBSERVER_GRANT_MUST_EXPIRE` + "`" + `). On no exception list of the confidentiality rule.
   """
   OBSERVER
+  """
+  The timetabling office: builds the timetable from the planning and enters it, by hand, into the
+  examination office's system. Reads every assignment of every programme — before publication too,
+  with full reach — and the timetable view (` + "`" + `timetable` + "`" + `), and marks which course instances it has
+  transferred (` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `). Held alone it reads no other people's wishes, desired or
+  assigned teaching hours, not even published ones, and writes nothing else
+  (` + "`" + `TIMETABLER_READS_ONLY` + "`" + `). Faculty-wide and permanent.
+  """
+  TIMETABLER
   "Administers people, roles and tokens. Not a reader of unpublished wishes."
   ADMIN
 }
@@ -10799,6 +10934,134 @@ extend type Mutation {
   """
   setSubjectGroupLeads(id: ID!, personIds: [ID!]!): SubjectGroup!
     @fullReach @scope(area: ADMIN, verb: WRITE)
+}
+`, BuiltIn: false},
+	{Name: "../timetable.graphqls", Input: `# The timetabling view (2026-11-29).
+#
+# The timetabling office builds the timetable from the planning and enters it, by hand, into the
+# examination office's system: nothing is pushed there. This file adds what that work needs beyond
+# the demand and the assignments, which it reads through ` + "`" + `courseInstances` + "`" + ` and ` + "`" + `assignments` + "`" + ` like
+# everybody else — with the role TIMETABLER that includes every assignment before publication.
+#
+# WHO
+#
+# Reading: TIMETABLER and DEANS_OFFICE, with full reach (a browser session or a full-reach token).
+# Marking: TIMETABLER alone — the dean's office reads the marks and sets none. Refused with
+# ` + "`" + `FORBIDDEN` + "`" + ` otherwise; a plain token meets ` + "`" + `FULL_REACH_REQUIRED` + "`" + `.
+#
+# THE MARK
+#
+# One per course instance: "ins ZPA übernommen". It records what the instance looked like when it
+# was marked, and whether that still holds is computed on every read. An instance that changed
+# afterwards — another person on a part, other hours, a part added, block instead of weekly —
+# shows ` + "`" + `changedSince: true` + "`" + ` and which aspects changed, until it is marked again. Nothing is
+# locked by it: the planning stays open until the end of the semester.
+
+"""
+One aspect of a course instance that has changed since it was marked as transferred.
+"""
+enum TimetableChange {
+  "The cohort letter (IF1 became IF1A)."
+  TRACK
+  "The seminar title of the cohort."
+  TOPIC
+  "Weekly or block."
+  DELIVERY
+  "The listing as a course in English (CiE)."
+  CIE
+  "Whether the cohort is taught in English."
+  LANGUAGE
+  "Whether another study programme's event covers the cohort."
+  COVERAGE
+  "A part added, removed, divided, shared with the sibling cohorts, or taught by another faculty."
+  PARTS
+  "The teaching hours of a part."
+  HOURS
+  "Who holds a part."
+  ASSIGNEES
+}
+
+"""
+A course instance marked as transferred to the examination office's system.
+"""
+type TimetableTransfer {
+  "The course instance, the same id as ` + "`" + `CourseInstance.id` + "`" + `."
+  courseInstanceId: ID!
+  "When it was last marked."
+  transferredAt: Time!
+  "Who marked it, by name, or ` + "`" + `null` + "`" + ` when that account no longer exists."
+  transferredBy: String
+  "Whether the instance has changed since it was marked: ` + "`" + `changes` + "`" + ` is not empty."
+  changedSince: Boolean!
+  "What has changed since, empty while the mark holds."
+  changes: [TimetableChange!]!
+}
+
+"""
+The timetabling view of one semester: how far the planning is, and the marks.
+
+The rows themselves are ` + "`" + `courseInstances(semester:)` + "`" + ` with ` + "`" + `assignments(semester:)` + "`" + `.
+"""
+type Timetable {
+  "The semester, ` + "`" + `2026-WS` + "`" + `."
+  semester: String!
+  """
+  Whether the assignments of the semester are published. Until they are, what the view shows has
+  not been announced to the faculty and may still change.
+  """
+  assignmentsPublished: Boolean!
+  "How many study programmes have demand in this semester."
+  programmes: Int!
+  "How many of them have announced their review as done."
+  reviewed: Int!
+  """
+  Whether every study programme with demand has announced its review as done. Until then the view
+  is preliminary. ` + "`" + `false` + "`" + ` for a semester without demand.
+  """
+  reviewsComplete: Boolean!
+  "Every marked course instance of the semester, in no particular order."
+  transfers: [TimetableTransfer!]!
+}
+
+extend type Query {
+  """
+  The timetabling view of one semester. For TIMETABLER and DEANS_OFFICE.
+  """
+  timetable(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+  ): Timetable! @fullReach @scope(area: PLANNING, verb: READ)
+}
+
+extend type Mutation {
+  """
+  Mark a course instance as transferred to the examination office's system. Marking again after a
+  change records the instance as it is now, which is how "changed since" is acknowledged. For
+  TIMETABLER alone, in every phase.
+
+  Refusals: ` + "`" + `FORBIDDEN` + "`" + ` for anybody else, ` + "`" + `INSTANCE_NOT_FOUND` + "`" + ` when the instance is not one of the
+  semester's.
+  """
+  markTimetableTransferred(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The course instance."
+    courseInstance: ID!
+  ): TimetableTransfer! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
+  Take the mark back. Answers with the course instance's id; taking back a mark that is not there is
+  not an error. Two mutations rather than one with a nullable answer: a refusal by ` + "`" + `@fullReach` + "`" + ` is
+  ` + "`" + `null` + "`" + ` on a nullable field, and here it would read as "taken back".
+
+  Refusals as for ` + "`" + `markTimetableTransferred` + "`" + `.
+  """
+  clearTimetableTransfer(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The course instance."
+    courseInstance: ID!
+  ): ID! @fullReach @scope(area: PLANNING, verb: WRITE)
 }
 `, BuiltIn: false},
 	{Name: "../token.graphqls", Input: `"""
@@ -13151,6 +13414,40 @@ func (ec *executionContext) childFields_TeachingLoadShare(ctx context.Context, f
 		return ec.fieldContext_TeachingLoadShare_externalHours(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TeachingLoadShare", field.Name)
+}
+
+func (ec *executionContext) childFields_Timetable(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "semester":
+		return ec.fieldContext_Timetable_semester(ctx, field)
+	case "assignmentsPublished":
+		return ec.fieldContext_Timetable_assignmentsPublished(ctx, field)
+	case "programmes":
+		return ec.fieldContext_Timetable_programmes(ctx, field)
+	case "reviewed":
+		return ec.fieldContext_Timetable_reviewed(ctx, field)
+	case "reviewsComplete":
+		return ec.fieldContext_Timetable_reviewsComplete(ctx, field)
+	case "transfers":
+		return ec.fieldContext_Timetable_transfers(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Timetable", field.Name)
+}
+
+func (ec *executionContext) childFields_TimetableTransfer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "courseInstanceId":
+		return ec.fieldContext_TimetableTransfer_courseInstanceId(ctx, field)
+	case "transferredAt":
+		return ec.fieldContext_TimetableTransfer_transferredAt(ctx, field)
+	case "transferredBy":
+		return ec.fieldContext_TimetableTransfer_transferredBy(ctx, field)
+	case "changedSince":
+		return ec.fieldContext_TimetableTransfer_changedSince(ctx, field)
+	case "changes":
+		return ec.fieldContext_TimetableTransfer_changes(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TimetableTransfer", field.Name)
 }
 
 func (ec *executionContext) childFields_Wish(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

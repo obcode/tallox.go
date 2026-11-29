@@ -69,7 +69,7 @@ type Querier interface {
 	// so that "who is looking at the planning from outside it, until when" has an answer that more
 	// than the administration reads.
 	AccessObserverGrants(ctx context.Context, until time.Time) ([]AccessObserverGrantsRow, error)
-	// Roles that read other people's unpublished wishes, held by the person who granted them, and
+	// Roles that read other people's unpublished wishes (or, TIMETABLER, all unpublished assignments), held by the person who granted them, and
 	// still in force at the end of the window.
 	//
 	// Not out of the access log, which stores field names and never arguments, and so cannot say whom
@@ -428,6 +428,9 @@ type Querier interface {
 	// an administrator sets up a group, and a colleague says which subjects they work in. Both write
 	// this table and neither may quietly rewrite the other's rows.
 	ClearSubjectGroupsOfPerson(ctx context.Context, personID uuid.UUID) error
+	// Take the mark back. Answers whether the instance is one of this semester's, marked or not, so
+	// that clearing an unmarked instance is not an error and an unknown one is.
+	ClearTimetableTransfer(ctx context.Context, arg ClearTimetableTransferParams) (bool, error)
 	// Lift one's own bound again, named through one of the cohorts like setting it.
 	ClearWishTrackLimit(ctx context.Context, arg ClearWishTrackLimitParams) error
 	// One competence, through the same filter.
@@ -1205,6 +1208,18 @@ type Querier interface {
 	// same values. planning_set_at moves, and that is intended — it records the most recent time
 	// somebody decided this, which is what a reader of the audit wants to know.
 	MarkPlanningSemester(ctx context.Context, arg MarkPlanningSemesterParams) (Semester, error)
+	// The timetabling office's mark "transferred to the examination office" (migration 20261129120000).
+	//
+	// Whether a mark is still current is derived here and nowhere else: the stored snapshot against
+	// the view timetable_snapshot, one aspect (jsonb key) at a time. Both come from the same view, so
+	// the comparison cannot drift from the write.
+	//
+	// No visibility filter in this file: the whole view is behind policy.MayReadTimetable, and the
+	// domain asks nothing here for anybody else.
+	// Record the instance as transferred, as it is right now. Marking again after a change replaces
+	// the snapshot, which is how "changed since transfer" is acknowledged. No row back means the
+	// instance is not one of this semester's.
+	MarkTimetableTransferred(ctx context.Context, arg MarkTimetableTransferredParams) (uuid.UUID, error)
 	// Coarse on purpose. "Last used" is answering "is this token still in use, can I revoke it",
 	// and five-minute resolution answers that as well as microsecond resolution would.
 	//
@@ -1885,6 +1900,12 @@ type Querier interface {
 	// is the row the dean's office is looking for — and any other programme only when its instances
 	// hold teaching here.
 	TeachingLoadByProgramme(ctx context.Context, semester string) ([]TeachingLoadByProgrammeRow, error)
+	// How far the review is: the study programmes with demand in the semester, and how many of them
+	// have announced their review as done. The view is "vorläufig" until the two are equal.
+	TimetableReviewProgress(ctx context.Context, semesterID uuid.UUID) (TimetableReviewProgressRow, error)
+	// Every mark of a semester, with who set it and which aspects have changed since: the keys whose
+	// value now differs from the snapshot, sorted. An empty list is a mark that still holds.
+	TimetableTransfersOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableTransfersOfSemesterRow, error)
 	// The authentication query of the token door, in one round trip: the token, its owner and the
 	// owner's roles.
 	//

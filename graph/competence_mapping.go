@@ -61,6 +61,8 @@ func competenceError(err error) error {
 		return refusal("PARTNER_READS_ONLY", policy.PartnerReason)
 	case errors.Is(err, domain.ErrObserverWritesNothing):
 		return refusal("OBSERVER_READS_ONLY", policy.ObserverReason)
+	case errors.Is(err, domain.ErrTimetablerWritesNothing):
+		return refusal("TIMETABLER_READS_ONLY", policy.TimetablerReason)
 	case errors.Is(err, domain.ErrCompetenceOutsideGroups):
 		return refusal("COMPETENCE_OUTSIDE_GROUPS", policy.CompetenceOutsideGroupsReason)
 	case errors.Is(err, domain.ErrCompetenceForTeacherRefused):

@@ -77,6 +77,10 @@ OBSERVER            interactive  —                yes   no       no       no  
 OBSERVER            token        —                yes   no       no       no       no       own only
 OBSERVER            full reach   —                yes   no       no       no       no       own only
 
+TIMETABLER          interactive  —                yes   no       no       no       no       own only
+TIMETABLER          token        —                yes   no       no       no       no       own only
+TIMETABLER          full reach   —                yes   no       no       no       no       own only
+
 ADMIN               interactive  —                yes   no       no       no       no       own only
 ADMIN               token        —                yes   no       no       no       no       own only
 ADMIN               full reach   —                yes   no       no       no       no       own only

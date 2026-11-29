@@ -41,8 +41,11 @@ func ObserverOnly(a principal.Actor) bool {
 // One predicate for both because every rule that names one has to name the other, and a rule
 // that remembered only the partner would open published wishes to an observer without anybody
 // deciding it.
+//
+// The timetabling office held alone is one as well (2026-11-29): it reads every assignment, which
+// is its job, and nothing anybody stated about themselves, which is not.
 func Onlooker(a principal.Actor) bool {
-	return PartnerOnly(a) || ObserverOnly(a)
+	return PartnerOnly(a) || ObserverOnly(a) || TimetablerOnly(a)
 }
 
 // ObserverReason is the refusal an observer meets on a write path.

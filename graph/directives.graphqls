@@ -185,6 +185,11 @@ enum ScopeArea {
 
   `freezeDesiredHours`, `publishDesiredHours`, `correctDesiredTeachingHours`,
 
+  # The timetabling view and its mark, both @fullReach: the view sits beside unpublished
+  # assignments, and the mark's refusals answer which instances a semester holds.
+
+  `timetable`, `markTimetableTransferred`, `clearTimetableTransfer`,
+
   # Announcements: reading them is open to every door, previewing and sending is
   # @interactiveOnly — a mail to the faculty in somebody's name belongs to a sign-in.
 

@@ -465,6 +465,19 @@ type Teacher struct {
 	CreatedBy            uuid.NullUUID
 }
 
+type TimetableSnapshot struct {
+	CourseInstanceID uuid.UUID
+	SemesterID       uuid.UUID
+	Snapshot         []byte
+}
+
+type TimetableTransfer struct {
+	CourseInstanceID uuid.UUID
+	TransferredAt    time.Time
+	TransferredBy    uuid.NullUUID
+	Snapshot         []byte
+}
+
 type Wish struct {
 	ID               uuid.UUID
 	PersonID         uuid.UUID

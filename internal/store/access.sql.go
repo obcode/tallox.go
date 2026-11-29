@@ -476,7 +476,7 @@ SELECT p.mail::text AS mail,
 FROM person_role r
 JOIN person p ON p.id = r.person_id
 WHERE r.granted_by = r.person_id
-  AND r.role IN ('DEANS_OFFICE', 'SUBJECT_GROUP_LEAD', 'PROGRAMME_LEAD')
+  AND r.role IN ('DEANS_OFFICE', 'SUBJECT_GROUP_LEAD', 'PROGRAMME_LEAD', 'TIMETABLER')
   AND (r.expires_at IS NULL OR r.expires_at > $1::timestamptz)
 ORDER BY r.granted_at DESC, p.mail, r.role
 `
@@ -488,7 +488,7 @@ type AccessSelfGrantsRow struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
-// Roles that read other people's unpublished wishes, held by the person who granted them, and
+// Roles that read other people's unpublished wishes (or, TIMETABLER, all unpublished assignments), held by the person who granted them, and
 // still in force at the end of the window.
 //
 // Not out of the access log, which stores field names and never arguments, and so cannot say whom

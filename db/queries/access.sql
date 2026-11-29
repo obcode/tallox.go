@@ -133,7 +133,7 @@ GROUP BY a.actor_mail, field
 ORDER BY last_at DESC;
 
 -- name: AccessSelfGrants :many
--- Roles that read other people's unpublished wishes, held by the person who granted them, and
+-- Roles that read other people's unpublished wishes (or, TIMETABLER, all unpublished assignments), held by the person who granted them, and
 -- still in force at the end of the window.
 --
 -- Not out of the access log, which stores field names and never arguments, and so cannot say whom
@@ -147,7 +147,7 @@ SELECT p.mail::text AS mail,
 FROM person_role r
 JOIN person p ON p.id = r.person_id
 WHERE r.granted_by = r.person_id
-  AND r.role IN ('DEANS_OFFICE', 'SUBJECT_GROUP_LEAD', 'PROGRAMME_LEAD')
+  AND r.role IN ('DEANS_OFFICE', 'SUBJECT_GROUP_LEAD', 'PROGRAMME_LEAD', 'TIMETABLER')
   AND (r.expires_at IS NULL OR r.expires_at > sqlc.arg('until')::timestamptz)
 ORDER BY r.granted_at DESC, p.mail, r.role;
 

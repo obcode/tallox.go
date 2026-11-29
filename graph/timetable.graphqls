@@ -1,0 +1,127 @@
+# The timetabling view (2026-11-29).
+#
+# The timetabling office builds the timetable from the planning and enters it, by hand, into the
+# examination office's system: nothing is pushed there. This file adds what that work needs beyond
+# the demand and the assignments, which it reads through `courseInstances` and `assignments` like
+# everybody else — with the role TIMETABLER that includes every assignment before publication.
+#
+# WHO
+#
+# Reading: TIMETABLER and DEANS_OFFICE, with full reach (a browser session or a full-reach token).
+# Marking: TIMETABLER alone — the dean's office reads the marks and sets none. Refused with
+# `FORBIDDEN` otherwise; a plain token meets `FULL_REACH_REQUIRED`.
+#
+# THE MARK
+#
+# One per course instance: "ins ZPA übernommen". It records what the instance looked like when it
+# was marked, and whether that still holds is computed on every read. An instance that changed
+# afterwards — another person on a part, other hours, a part added, block instead of weekly —
+# shows `changedSince: true` and which aspects changed, until it is marked again. Nothing is
+# locked by it: the planning stays open until the end of the semester.
+
+"""
+One aspect of a course instance that has changed since it was marked as transferred.
+"""
+enum TimetableChange {
+  "The cohort letter (IF1 became IF1A)."
+  TRACK
+  "The seminar title of the cohort."
+  TOPIC
+  "Weekly or block."
+  DELIVERY
+  "The listing as a course in English (CiE)."
+  CIE
+  "Whether the cohort is taught in English."
+  LANGUAGE
+  "Whether another study programme's event covers the cohort."
+  COVERAGE
+  "A part added, removed, divided, shared with the sibling cohorts, or taught by another faculty."
+  PARTS
+  "The teaching hours of a part."
+  HOURS
+  "Who holds a part."
+  ASSIGNEES
+}
+
+"""
+A course instance marked as transferred to the examination office's system.
+"""
+type TimetableTransfer {
+  "The course instance, the same id as `CourseInstance.id`."
+  courseInstanceId: ID!
+  "When it was last marked."
+  transferredAt: Time!
+  "Who marked it, by name, or `null` when that account no longer exists."
+  transferredBy: String
+  "Whether the instance has changed since it was marked: `changes` is not empty."
+  changedSince: Boolean!
+  "What has changed since, empty while the mark holds."
+  changes: [TimetableChange!]!
+}
+
+"""
+The timetabling view of one semester: how far the planning is, and the marks.
+
+The rows themselves are `courseInstances(semester:)` with `assignments(semester:)`.
+"""
+type Timetable {
+  "The semester, `2026-WS`."
+  semester: String!
+  """
+  Whether the assignments of the semester are published. Until they are, what the view shows has
+  not been announced to the faculty and may still change.
+  """
+  assignmentsPublished: Boolean!
+  "How many study programmes have demand in this semester."
+  programmes: Int!
+  "How many of them have announced their review as done."
+  reviewed: Int!
+  """
+  Whether every study programme with demand has announced its review as done. Until then the view
+  is preliminary. `false` for a semester without demand.
+  """
+  reviewsComplete: Boolean!
+  "Every marked course instance of the semester, in no particular order."
+  transfers: [TimetableTransfer!]!
+}
+
+extend type Query {
+  """
+  The timetabling view of one semester. For TIMETABLER and DEANS_OFFICE.
+  """
+  timetable(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+  ): Timetable! @fullReach @scope(area: PLANNING, verb: READ)
+}
+
+extend type Mutation {
+  """
+  Mark a course instance as transferred to the examination office's system. Marking again after a
+  change records the instance as it is now, which is how "changed since" is acknowledged. For
+  TIMETABLER alone, in every phase.
+
+  Refusals: `FORBIDDEN` for anybody else, `INSTANCE_NOT_FOUND` when the instance is not one of the
+  semester's.
+  """
+  markTimetableTransferred(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The course instance."
+    courseInstance: ID!
+  ): TimetableTransfer! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
+  Take the mark back. Answers with the course instance's id; taking back a mark that is not there is
+  not an error. Two mutations rather than one with a nullable answer: a refusal by `@fullReach` is
+  `null` on a nullable field, and here it would read as "taken back".
+
+  Refusals as for `markTimetableTransferred`.
+  """
+  clearTimetableTransfer(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The course instance."
+    courseInstance: ID!
+  ): ID! @fullReach @scope(area: PLANNING, verb: WRITE)
+}

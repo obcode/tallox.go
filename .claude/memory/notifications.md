@@ -76,6 +76,12 @@ Der Nachtbericht (`-access-report`) hat einen Block MAIL mit Kennzahlen, über d
 sucht dafür nur `lapsed_wish` der abonnierenden Person für genau diese Instanz. Die anderen Arten
 unter `MY_WISHES` lesen weiter `wish`. Kein Baseline-Seed nötig, die Tabelle startet leer.
 
+## Stundenplanung (2026-11-29)
+
+`TIMETABLE_CHANGED` ist die erste Art, die nicht für alle lesbar ist; Abo nur für TIMETABLER/Dekanat
+mit voller Reichweite, Rollenprüfung zusätzlich im Fan-out. Entprellt über eine Sichtung in
+`notification_announced`, weil es keinen Änderungszeitpunkt gibt. Details in [[timetabler]].
+
 ## Offen
 
 - Smoke-Test „wann ging die letzte Mail raus“ in `tallox.dev`.

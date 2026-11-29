@@ -116,6 +116,9 @@ func (r *Renderer) Digest(d domain.Digest) (domain.Mail, error) {
 	if len(d.Items) == 1 {
 		v.Title = r.singleTitle(d.Items[0].Event)
 		v.Intro = "das ist in Tallox jetzt offiziell:"
+		if d.Items[0].Event.Kind == domain.NotifyTimetableChanged {
+			v.Intro = "das hat sich in Tallox geändert, seit es ins ZPA übernommen wurde:"
+		}
 		if s := v.Sections[0]; len(s.Items) == 1 && s.Items[0].Link != "" {
 			v.Button = &link{Label: buttonLabel(d.Items[0].Event.Kind), URL: s.Items[0].Link}
 		}
@@ -129,8 +132,13 @@ func (r *Renderer) Digest(d domain.Digest) (domain.Mail, error) {
 	if len(reasons) > 0 {
 		v.Footer = append(v.Footer, "Du bekommst diese Mail, weil Du "+joinGerman(reasons)+" abonniert hast.")
 	}
-	v.Footer = append(v.Footer, "Gemeldet wird nur, was offiziell ist — eine Freigabe, eine Wunschrunde, "+
-		"eine Veröffentlichung. Wer sich wofür interessiert, steht in keiner Benachrichtigung.")
+	if onlyTimetable(d.Items) {
+		v.Footer = append(v.Footer, "Gemeldet wird, was sich nach dem Haken „ins ZPA übernommen“ "+
+			"geändert hat, sobald es zehn Minuten so steht. Ist es nachgezogen, setze den Haken erneut.")
+	} else {
+		v.Footer = append(v.Footer, "Gemeldet wird nur, was offiziell ist — eine Freigabe, eine Wunschrunde, "+
+			"eine Veröffentlichung. Wer sich wofür interessiert, steht in keiner Benachrichtigung.")
+	}
 
 	subject := v.Title
 	if len(d.Items) > 1 {
@@ -219,6 +227,13 @@ func (r *Renderer) eventItem(e domain.NotificationEvent) item {
 		}
 		return item{Text: moduleName(e), Meta: joinDot(programmeCode(e), sem) +
 			" · nach aktuellem Stand dort nicht angeboten.", Link: r.url("/wuensche/vormerkungen")}
+	case domain.NotifyTimetableChanged:
+		track, changes := timetableDetail(e.Detail)
+		meta := joinDot(cohortOf(e, track), sem)
+		if changes != "" {
+			meta += " · geändert: " + changes
+		}
+		return item{Text: moduleName(e), Meta: meta, Link: r.url("/zuteilung/stundenplanung")}
 	}
 	return item{Text: string(e.Kind)}
 }
@@ -267,6 +282,9 @@ func (r *Renderer) singleTitle(e domain.NotificationEvent) string {
 			return "Deine Vormerkung " + moduleName(e) + " ist jetzt ein Wunsch"
 		}
 		return moduleName(e) + " wird im " + sem + " in " + programmeCode(e) + " nicht angeboten"
+	case domain.NotifyTimetableChanged:
+		track, _ := timetableDetail(e.Detail)
+		return moduleName(e) + " (" + cohortOf(e, track) + ") hat sich seit der Übernahme ins ZPA geändert"
 	}
 	return "Neues aus der Einsatzplanung"
 }
@@ -298,6 +316,8 @@ func heading(kind domain.NotificationKind, n int) string {
 			return "Deine Vormerkung"
 		}
 		return "Deine Vormerkungen"
+	case domain.NotifyTimetableChanged:
+		return "Geändert seit Übernahme ins ZPA"
 	}
 	return string(kind)
 }
@@ -312,6 +332,8 @@ func buttonLabel(kind domain.NotificationKind) string {
 		return "Zu meinen Zuteilungen"
 	case domain.NotifyPhaseAdvanced:
 		return "Zum Ablauf"
+	case domain.NotifyTimetableChanged:
+		return "Zur Stundenplanung"
 	}
 	return "In Tallox öffnen"
 }
@@ -343,6 +365,8 @@ func KindLabel(kind domain.NotificationKind) string {
 		return "„Review abgeschlossen“"
 	case domain.NotifyAdvanceWishResolved:
 		return "„Vormerkung entschieden“"
+	case domain.NotifyTimetableChanged:
+		return "„geändert seit Übernahme ins ZPA“"
 	}
 	return string(kind)
 }
@@ -448,6 +472,53 @@ func subjectGroupName(e domain.NotificationEvent) string {
 
 // cohort is the label a colleague reads: IF + track, or the programme alone. The programme
 // semester is not stored on the event, so the label stays programme and track — IF A.
+// onlyTimetable reports whether every item is a change of the timetable: then the footer explains
+// that kind instead of the official acts.
+func onlyTimetable(items []domain.DigestItem) bool {
+	for _, it := range items {
+		if it.Event.Kind != domain.NotifyTimetableChanged {
+			return false
+		}
+	}
+	return len(items) > 0
+}
+
+// timetableDetail splits a TIMETABLE_CHANGED event's detail, "<track>|<key>,<key>", into the
+// track and the changed aspects in the words of the timetabling view.
+func timetableDetail(detail string) (string, string) {
+	track, keys, _ := strings.Cut(detail, "|")
+	var labels []string
+	for _, k := range strings.Split(keys, ",") {
+		if label, ok := timetableChangeLabels[k]; ok {
+			labels = append(labels, label)
+		}
+	}
+	return track, strings.Join(labels, ", ")
+}
+
+// timetableChangeLabels are the snapshot keys as the timetabling view names them.
+var timetableChangeLabels = map[string]string{
+	"track":     "Zug",
+	"topic":     "Thema",
+	"delivery":  "Block oder wöchentlich",
+	"cie":       "CiE",
+	"language":  "Sprache",
+	"coverage":  "gemeinsame Veranstaltung",
+	"parts":     "Teile",
+	"hours":     "SWS",
+	"assignees": "Lehrende",
+}
+
+// cohortOf is the programme and the cohort letter, „IF Zug A“, for a track given apart from the
+// detail.
+func cohortOf(e domain.NotificationEvent, track string) string {
+	code := programmeCode(e)
+	if track == "" {
+		return code
+	}
+	return code + " Zug " + track
+}
+
 func cohort(e domain.NotificationEvent) string {
 	code := programmeCode(e)
 	if e.Detail == "" {

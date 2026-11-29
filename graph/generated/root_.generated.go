@@ -9395,7 +9395,7 @@ enum ScopeArea {
   # The timetabling view and its mark, both @fullReach: the view sits beside unpublished
   # assignments, and the mark's refusals answer which instances a semester holds.
 
-  ` + "`" + `timetable` + "`" + `, ` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `,
+  ` + "`" + `timetable` + "`" + `, ` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `, ` + "`" + `setTimetableNote` + "`" + `,
 
   # Announcements: reading them is open to every door, previewing and sending is
   # @interactiveOnly — a mail to the faculty in somebody's name belongs to a sign-in.
@@ -9863,9 +9863,10 @@ enum Role {
   The timetabling office: builds the timetable from the planning and enters it, by hand, into the
   examination office's system. Reads every assignment of every programme — before publication too,
   with full reach — and the timetable view (` + "`" + `timetable` + "`" + `), and marks which course instances it has
-  transferred (` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `). Held alone it reads no other people's wishes, desired or
-  assigned teaching hours, not even published ones, and writes nothing else
-  (` + "`" + `TIMETABLER_READS_ONLY` + "`" + `). Faculty-wide and permanent.
+  transferred (` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `), with a note per instance
+  (` + "`" + `setTimetableNote` + "`" + `). Held alone it reads no other people's wishes, desired or assigned teaching
+  hours, not even published ones, and writes nothing else (` + "`" + `TIMETABLER_READS_ONLY` + "`" + `); the one
+  subscription it may make is ` + "`" + `TIMETABLE_CHANGED` + "`" + `. Faculty-wide and permanent.
   """
   TIMETABLER
   "Administers people, roles and tokens. Not a reader of unpublished wishes."

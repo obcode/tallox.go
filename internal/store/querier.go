@@ -759,6 +759,9 @@ type Querier interface {
 	DeleteStaleModuleOfferings(ctx context.Context) (int64, error)
 	// Withdraw a teacher row. Only teacher rows: a person's statement is removed by that person.
 	DeleteTeacherCompetence(ctx context.Context, id uuid.UUID) (int64, error)
+	// Remove the note of one instance. Answers whether the instance is one of the semester's, with a
+	// note or without.
+	DeleteTimetableNote(ctx context.Context, arg DeleteTimetableNoteParams) (bool, error)
 	// Then the weaker of each pair goes: the strongest priority wins (1 is "unbedingt"), ties go to the
 	// older entry. Migration 16's order, so a person cannot tell which of the two merges happened to
 	// their wish.
@@ -845,6 +848,17 @@ type Querier interface {
 	// The four irreversible acts of the dean's office. No settle time: there is no taking them back.
 	DetectPublications(ctx context.Context) (int64, error)
 	DetectReviewCompletions(ctx context.Context, cutoff time.Time) (int64, error)
+	// A course instance marked as transferred whose timetable has changed since (migration
+	// 20261129180000). There is no timestamp of the change to wait on — the change may be a part, an
+	// assignment or the instance itself — so the settle time is kept here: the first tick that sees a
+	// state records it as TIMETABLE_SEEN with the time, and only a state seen unchanged since the
+	// cutoff is announced. A change undone within the settle time leaves the instance equal to its
+	// mark again, and the stale sighting is forgotten.
+	//
+	// The announced value is the pair (mark, current state), so a mark set again and then outdated
+	// again is news even when the instance returns to a state it had before. The event carries the
+	// cohort and the changed aspects, never who.
+	DetectTimetableChanges(ctx context.Context, cutoff time.Time) (int64, error)
 	// A door compared with the last state announced, where nothing announced reads as open — the same
 	// reading an absent wish_window row has. Shut and opened again within the settle time compares
 	// equal and says nothing.
@@ -1748,6 +1762,9 @@ type Querier interface {
 	// updated_at stays put when nothing changed, so retiring a group that is already retired does not
 	// make the row look edited.
 	SetSubjectGroupActive(ctx context.Context, arg SetSubjectGroupActiveParams) (SetSubjectGroupActiveRow, error)
+	// Write the note of one instance of the semester. No row back means the instance is not one of
+	// the semester's.
+	SetTimetableNote(ctx context.Context, arg SetTimetableNoteParams) (SetTimetableNoteRow, error)
 	// Bound one's own wishes for the cohorts of a module in a programme: "of these, at most this
 	// many". Named through one of the cohorts, because that is what a caller holds; the bound itself
 	// belongs to all of them together, so it is keyed by semester, module and programme.
@@ -1900,6 +1917,9 @@ type Querier interface {
 	// is the row the dean's office is looking for — and any other programme only when its instances
 	// hold teaching here.
 	TeachingLoadByProgramme(ctx context.Context, semester string) ([]TeachingLoadByProgrammeRow, error)
+	// Every note of a semester (migration 20261129180000). Behind policy.MayReadTimetable like the rest
+	// of the view.
+	TimetableNotesOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableNotesOfSemesterRow, error)
 	// How far the review is: the study programmes with demand in the semester, and how many of them
 	// have announced their review as done. The view is "vorläufig" until the two are equal.
 	TimetableReviewProgress(ctx context.Context, semesterID uuid.UUID) (TimetableReviewProgressRow, error)

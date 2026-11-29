@@ -1,6 +1,6 @@
 ---
 name: timetabler
-description: Rolle TIMETABLER („Stundenplanung“) und der Haken „ins ZPA übernommen“ je Instanz — liest alle Zuteilungen auch vor der Veröffentlichung (nur volle Reichweite), Onlooker allein gehalten, Zustand „geändert seit Übernahme“ aus Schnappschuss abgeleitet
+description: Rolle TIMETABLER („Stundenplanung“), Haken „ins ZPA übernommen“, Anmerkung je Instanz und Mail TIMETABLE_CHANGED — liest alle Zuteilungen auch vor der Veröffentlichung (nur volle Reichweite), Onlooker allein gehalten, Zustand „geändert seit Übernahme“ aus Schnappschuss abgeleitet
 metadata:
   type: project
 ---
@@ -40,8 +40,26 @@ Die Zeilen selbst liefert die GUI aus `courseInstances` + `assignments`; `timeta
 Haken, Veröffentlichungsstand und Review-Fortschritt (`programmes`/`reviewed`: Studiengänge mit
 Bedarf im Semester gegen „Review fertig“).
 
-Offen (Schritt 2/3): Anmerkungen/Todos je Instanz, Mail bei Änderung nach Übernahme. Eine
-zurückgezogene Instanz verliert ihren Haken still — wenn die Stundenplanung das sehen muss, braucht
-es dafür etwas Eigenes.
+**Schritt 2 und 3 (gebaut am 2026-11-29, Migration `20261129180000_timetable_notes_and_mail.sql`):**
+
+- **Anmerkung je Instanz** (`timetable_note`, eine Zeile je Instanz, Text bis 2000 Zeichen und
+  „erledigt“, `ON DELETE CASCADE`). Eine Liste fürs ganze Team, kein Personenbezug. Schreiben wie der
+  Haken (`MayMarkTimetableTransfer`, nur TIMETABLER), lesen wie die Sicht (auch Dekanat).
+  `setTimetableNote` mit leerem Text löscht. Die Anmerkung ist nicht Teil des Schnappschusses.
+- **Mail „geändert seit Übernahme“** als neue Abo-Art `TIMETABLE_CHANGED`. Die einzige Art, die
+  **nicht** „was jedes Konto lesen darf“ ist: vor der Veröffentlichung ist ein Lehrendenwechsel
+  Sache der Planung. Deshalb doppelt abgesichert: abonnieren nur mit `MayReadTimetable` (also auch
+  nur mit voller Reichweite; die Stundenplanung ist sonst Onlooker und darf genau dieses eine Abo),
+  und die Fan-out-Query prüft die Rolle TIMETABLER/DEANS_OFFICE beim Versand erneut. Die Mail nennt
+  Modul, Zug und die geänderten Aspekte, nie Namen. Empfohlene Abos der Stundenplanung = genau dieses.
+- **Entprellen ohne Zeitstempel:** eine Änderung an Teil, Zuteilung oder Instanz hat keine
+  gemeinsame Änderungszeit. Deshalb zwei Schlüssel in `notification_announced`: `TIMETABLE_SEEN:<id>`
+  (erste Sichtung des Zustands, `announced_at` = Zeitpunkt) und `TIMETABLE_CHANGED:<id>` (gemeldet).
+  Gemeldet wird ein Zustand, der seit `NotificationSettle` unverändert gesichtet ist. Wert ist
+  md5(Haken-Schnappschuss | aktueller Schnappschuss), damit ein neu gesetzter und wieder veralteter
+  Haken erneut meldet. Sichtungen von Instanzen, die wieder zum Haken passen, werden gelöscht.
+
+Offen: Mail an die Lehrenden einer Veranstaltung („vielleicht später“). Eine zurückgezogene Instanz
+verliert Haken und Anmerkung still.
 
 Verwandt: [[observer-role]], [[assignments]], [[full-reach-tokens]].

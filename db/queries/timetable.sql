@@ -66,3 +66,45 @@ SELECT count(DISTINCT ci.programme_id)::int AS programmes,
   LEFT JOIN review_completion rc
          ON rc.semester_id = ci.semester_id AND rc.programme_id = ci.programme_id
  WHERE ci.semester_id = sqlc.arg(semester_id)::uuid;
+
+-- name: TimetableNotesOfSemester :many
+-- Every note of a semester (migration 20261129180000). Behind policy.MayReadTimetable like the rest
+-- of the view.
+SELECT n.course_instance_id, n.body, n.done, n.updated_at, p.name AS updated_by_name
+  FROM timetable_note n
+  JOIN course_instance ci ON ci.id = n.course_instance_id
+  LEFT JOIN person p ON p.id = n.updated_by
+ WHERE ci.semester_id = sqlc.arg(semester_id)::uuid
+ ORDER BY n.course_instance_id;
+
+-- name: SetTimetableNote :one
+-- Write the note of one instance of the semester. No row back means the instance is not one of
+-- the semester's.
+INSERT INTO timetable_note (course_instance_id, body, done, updated_by)
+SELECT ci.id, sqlc.arg(body)::text, sqlc.arg(done)::boolean, sqlc.arg(person_id)::uuid
+  FROM course_instance ci
+ WHERE ci.id = sqlc.arg(course_instance_id)::uuid
+   AND ci.semester_id = sqlc.arg(semester_id)::uuid
+ON CONFLICT (course_instance_id) DO UPDATE
+   SET body = EXCLUDED.body,
+       done = EXCLUDED.done,
+       updated_by = EXCLUDED.updated_by,
+       updated_at = now()
+RETURNING course_instance_id, updated_at;
+
+-- name: DeleteTimetableNote :one
+-- Remove the note of one instance. Answers whether the instance is one of the semester's, with a
+-- note or without.
+WITH gone AS (
+    DELETE FROM timetable_note n
+     USING course_instance ci
+     WHERE n.course_instance_id = ci.id
+       AND ci.id = sqlc.arg(course_instance_id)::uuid
+       AND ci.semester_id = sqlc.arg(semester_id)::uuid
+    RETURNING n.course_instance_id
+)
+SELECT EXISTS (
+    SELECT 1 FROM course_instance ci
+     WHERE ci.id = sqlc.arg(course_instance_id)::uuid
+       AND ci.semester_id = sqlc.arg(semester_id)::uuid
+)::boolean AS found;

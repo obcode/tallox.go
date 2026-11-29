@@ -7,7 +7,6 @@ package graph
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/obcode/tallox.go/graph/model"
@@ -42,7 +41,15 @@ func (r *mutationResolver) ClearTimetableTransfer(ctx context.Context, semester 
 
 // SetTimetableNote is the resolver for the setTimetableNote field.
 func (r *mutationResolver) SetTimetableNote(ctx context.Context, semester string, courseInstance string, body string, done bool) (*model.TimetableNote, error) {
-	panic(fmt.Errorf("not implemented: SetTimetableNote - setTimetableNote"))
+	instanceID, err := uuid.Parse(courseInstance)
+	if err != nil {
+		return nil, badRequest("INSTANCE_NOT_FOUND", domain.ErrInstanceNotFound.Error())
+	}
+	note, err := r.Timetables.SetNote(ctx, principal.From(ctx), semester, instanceID, body, done)
+	if err != nil {
+		return nil, timetableError(err)
+	}
+	return timetableNoteModel(note), nil
 }
 
 // Timetable is the resolver for the timetable field.

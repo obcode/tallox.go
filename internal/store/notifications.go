@@ -222,6 +222,7 @@ func (n *Notifications) Detect(ctx context.Context, cutoff, today time.Time) (in
 		{"offered instances", func() (int64, error) { return q.DetectOfferedInstances(ctx, cutoff) }},
 		{"withdrawn instances", q.detectWithdrawn(ctx)},
 		{"advance wishes", func() (int64, error) { return q.DetectAdvanceWishes(ctx, cutoff) }},
+		{"timetable changes", func() (int64, error) { return q.DetectTimetableChanges(ctx, cutoff) }},
 	} {
 		rows, err := step.run()
 		if err != nil {

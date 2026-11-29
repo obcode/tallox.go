@@ -159,6 +159,8 @@ func notificationError(err error) error {
 		return refusal("SUBSCRIPTION_NOT_FOUND", err.Error())
 	case errors.Is(err, domain.ErrOnlookerSubscribes):
 		return refusal("ONLOOKER_SUBSCRIBES", err.Error())
+	case errors.Is(err, domain.ErrTimetableSubscriptionForbidden):
+		return refusal("FORBIDDEN", err.Error())
 	case errors.Is(err, domain.ErrAudienceNotAllowed):
 		return refusal("AUDIENCE_NOT_ALLOWED", policy.AnnouncementReason)
 	case errors.Is(err, domain.ErrAudienceEmpty):

@@ -74,3 +74,59 @@ func (a *Assignments) ClearTimetableTransfer(ctx context.Context, semesterID, in
 	}
 	return found, nil
 }
+
+// TimetableNotes is every note of the semester. It does not filter: the view is behind
+// policy.MayReadTimetable.
+func (a *Assignments) TimetableNotes(ctx context.Context, semesterID uuid.UUID,
+) ([]domain.TimetableNote, error) {
+	rows, err := New(a.pool).TimetableNotesOfSemester(ctx, semesterID)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the timetable notes: %w", err)
+	}
+	out := make([]domain.TimetableNote, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, domain.TimetableNote{
+			CourseInstanceID: row.CourseInstanceID,
+			Body:             row.Body,
+			Done:             row.Done,
+			UpdatedAt:        row.UpdatedAt,
+			UpdatedBy:        stringOrEmpty(row.UpdatedByName),
+		})
+	}
+	return out, nil
+}
+
+// SetTimetableNote writes the note of one instance. False when the instance is not one of the
+// semester's.
+func (a *Assignments) SetTimetableNote(ctx context.Context,
+	semesterID, instanceID, personID uuid.UUID, body string, done bool,
+) (bool, error) {
+	_, err := New(a.pool).SetTimetableNote(ctx, SetTimetableNoteParams{
+		Body:             body,
+		Done:             done,
+		PersonID:         personID,
+		CourseInstanceID: instanceID,
+		SemesterID:       semesterID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot write the timetable note: %w", err)
+	}
+	return true, nil
+}
+
+// DeleteTimetableNote removes the note of one instance. False when the instance is not one of the
+// semester's; one without a note is not an error.
+func (a *Assignments) DeleteTimetableNote(ctx context.Context, semesterID, instanceID uuid.UUID,
+) (bool, error) {
+	found, err := New(a.pool).DeleteTimetableNote(ctx, DeleteTimetableNoteParams{
+		CourseInstanceID: instanceID,
+		SemesterID:       semesterID,
+	})
+	if err != nil {
+		return false, fmt.Errorf("cannot remove the timetable note: %w", err)
+	}
+	return found, nil
+}

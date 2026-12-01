@@ -378,14 +378,16 @@ type AssignmentConfirmation struct {
 	ConfirmedAt *time.Time `json:"confirmedAt,omitempty"`
 }
 
-// One big course: one module in one programme in one semester, across that programme's cohorts of
-// it. Held in the winter and again in the summer, or in two programmes, it is two courses.
+// One big course: one module in one semester, across every programme and cohort the professor holds
+// it in. Held in the winter and again in the summer it is two courses; held for two programmes in
+// the same semester it is one.
 //
-// Big means compulsory in the programme or in a basket other than the FWP electives, not a seminar
-// (neither a module of course type `SEMINAR` nor one where the professor holds only seminar parts),
-// and either at least 6 hours of it held by the professor, or the whole cohort reached (a single
-// cohort, or a lecture held once for all) with the professor holding the lecture. Seminars and FWP
-// electives still count towards the hours.
+// Big means compulsory or in a basket other than the FWP electives in at least one of those
+// programmes, not a seminar (neither a module of course type `SEMINAR` nor one where the professor
+// holds only seminar parts), and either at least 6 hours held by the professor, summed over the
+// programmes where it qualifies, or the whole cohort of one such programme reached (a single cohort,
+// or a lecture held once for all) with the professor holding the lecture. Seminars and FWP electives
+// still count towards the hours of the row.
 type BigCourse struct {
 	// Four digits, a hyphen and SS or WS.
 	Semester string `json:"semester"`
@@ -393,9 +395,11 @@ type BigCourse struct {
 	ModuleID string `json:"moduleId"`
 	// The module's name.
 	ModuleName string `json:"moduleName"`
-	// The programme it counts in.
+	// The first of `programmes`.
 	Programme *Programme `json:"programme"`
-	// The teaching hours the professor holds of it.
+	// The programmes it counts in, by code: where it is compulsory or in a basket and held by the professor.
+	Programmes []*Programme `json:"programmes"`
+	// The teaching hours the professor holds of it, summed over `programmes`.
 	TeachingHours float64 `json:"teachingHours"`
 	// Why it counts as big.
 	Reason BigCourseReason `json:"reason"`

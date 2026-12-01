@@ -15,7 +15,7 @@ const bigCourseQuery = `query($y: Int!, $term: Term) {
 		rows {
 			professor { personId teacherId name }
 			winterHours summerHours averageHours target actual status
-			courses { semester moduleName programme { code } teachingHours reason }
+			courses { semester moduleName programme { code } programmes { code } teachingHours reason }
 		}
 	}
 }`
@@ -38,6 +38,7 @@ type bigCourseOverview struct {
 			Semester      string
 			ModuleName    string
 			Programme     struct{ Code string }
+			Programmes    []struct{ Code string }
 			TeachingHours float64
 			Reason        string
 		}
@@ -123,7 +124,8 @@ func TestTheBigCourseOverviewThroughEveryDoor(t *testing.T) {
 		}
 		if r.WinterHours != 2 || r.AverageHours != 1 || r.Target != 0 || r.Actual != 1 ||
 			r.Status != "NOT_APPLICABLE" || len(r.Courses) != 1 || r.Courses[0].Reason != "BY_COHORT" ||
-			r.Courses[0].Programme.Code != f.programme || r.Courses[0].Semester != f.semester {
+			r.Courses[0].Programme.Code != f.programme || r.Courses[0].Semester != f.semester ||
+			len(r.Courses[0].Programmes) != 1 || r.Courses[0].Programmes[0].Code != f.programme {
 			t.Errorf("Eins's row reads %+v", r)
 		}
 	}

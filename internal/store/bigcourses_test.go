@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -265,7 +266,7 @@ func TestTheBigCourseOverviewCountsTheCouncilsCases(t *testing.T) {
 	}
 	got := []string{}
 	for _, c := range eins.Courses {
-		got = append(got, c.SemesterCode+" "+c.Programme.Code+" "+c.ModuleName+" "+string(c.Reason))
+		got = append(got, c.SemesterCode+" "+programmeCodes(c)+" "+c.ModuleName+" "+string(c.Reason))
 	}
 	want := []string{
 		"2027-WS PA Geteilt BY_COHORT",
@@ -390,5 +391,93 @@ func TestTheBigCourseOverviewIsFiltered(t *testing.T) {
 	o, _ := f.rows(t, testdata.Zwei.Actor(principal.KindToken, "LECTURER"))
 	if len(o.Rows) != 1 || o.Rows[0].WinterHours != 6 {
 		t.Errorf("Zwei by token reads %+v, want their own 6 hours", o.Rows)
+	}
+}
+
+func programmeCodes(c domain.BigCourse) string {
+	codes := make([]string, 0, len(c.Programmes))
+	for _, p := range c.Programmes {
+		codes = append(codes, p.Code)
+	}
+	return strings.Join(codes, ",")
+}
+
+// The same module held by the same professor in the same semester for two programmes is one
+// course: a cohort of its own per programme, big by the cohort of one of them; and laboratories
+// in two programmes, small in each, big by the hours summed over both. Held for a programme where
+// it is an FWP elective, it adds neither a programme nor hours to the course.
+func TestABigCourseCountsOnceAcrossProgrammes(t *testing.T) {
+	t.Parallel()
+
+	f := newBigCourseFixture(t)
+	ctx := t.Context()
+	one := func(sql string, args ...any) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := f.schema.Pool.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Fatalf("cannot run %q: %v", sql, err)
+		}
+		return id
+	}
+	pa := one(`SELECT id FROM programme WHERE code = 'PA'`)
+	pb := one(`SELECT id FROM programme WHERE code = 'PB'`)
+	pc := one(`INSERT INTO programme (code) VALUES ('PC') RETURNING id`)
+	spo := func(programme uuid.UUID) uuid.UUID {
+		return one(`SELECT id FROM spo WHERE programme_id = $1`, programme)
+	}
+	spoC := one(`INSERT INTO spo (programme_id, version) VALUES ($1, 2025) RETURNING id`, pc)
+	summer := one(`SELECT id FROM semester WHERE code = '2028-SS'`)
+	module := func(name string) uuid.UUID {
+		id := one(`INSERT INTO module (home_programme_id, name) VALUES ($1, $2) RETURNING id`, pa, name)
+		for _, s := range []uuid.UUID{spo(pa), spo(pb)} {
+			one(`INSERT INTO module_offering (module_id, spo_id, is_duty, baskets)
+				VALUES ($1, $2, true, '{}') RETURNING id`, id, s)
+		}
+		one(`INSERT INTO module_offering (module_id, spo_id, is_duty, baskets)
+			VALUES ($1, $2, false, '{FWP}') RETURNING id`, id, spoC)
+		return id
+	}
+	instance := func(module, programme uuid.UUID, track string) uuid.UUID {
+		return one(`INSERT INTO course_instance (semester_id, module_id, programme_id, track)
+			VALUES ($1, $2, $3, $4) RETURNING id`, summer, module, programme, track)
+	}
+	held := func(instance uuid.UUID, kind string, hours float64) {
+		part := one(`INSERT INTO instance_part (course_instance_id, kind, teaching_hours)
+			VALUES ($1, $2, $3) RETURNING id`, instance, kind, hours)
+		one(`INSERT INTO assignment (instance_part_id, person_id) VALUES ($1, $2) RETURNING id`,
+			part, testdata.Zwei.ID())
+	}
+
+	// A single cohort in each of PA and PB, Zwei holding both lectures: once, by cohort. The FWP
+	// elective of PC adds nothing to the course and counts as hours only.
+	mixed := module("Gemischt")
+	held(instance(mixed, pa, ""), "LECTURE", 2)
+	held(instance(mixed, pb, ""), "LECTURE", 2)
+	held(instance(mixed, pc, ""), "LECTURE", 2)
+	// Two cohorts in each programme with lectures of their own, Zwei holding a three-hour
+	// laboratory in each programme: small in each, six hours together.
+	labs := module("Verteilt")
+	for _, p := range []uuid.UUID{pa, pb} {
+		a := instance(labs, p, "A")
+		instance(labs, p, "B")
+		held(a, "LAB", 3)
+	}
+
+	_, rows := f.rows(t, testdata.Fuenf.Actor(principal.KindInteractive, "DEANS_OFFICE"))
+	zwei := rows["Prof Zwei"]
+	if zwei.SummerHours != 12 {
+		t.Errorf("Zwei holds %v hours in the summer, want 12: every programme counts as hours", zwei.SummerHours)
+	}
+	got := []string{}
+	for _, c := range zwei.Courses {
+		got = append(got, c.SemesterCode+" "+programmeCodes(c)+" "+c.ModuleName+" "+
+			string(c.Reason)+" "+strconv.FormatFloat(c.Hours, 'f', -1, 64))
+	}
+	want := []string{
+		"2028-SS PA,PB Gemischt BY_COHORT 4",
+		"2028-SS PA,PB Verteilt BY_HOURS 6",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("Zwei's big courses are\n  %v\nwant\n  %v", got, want)
 	}
 }

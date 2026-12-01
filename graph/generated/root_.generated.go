@@ -180,6 +180,7 @@ type ComplexityRoot struct {
 		ModuleID      func(childComplexity int) int
 		ModuleName    func(childComplexity int) int
 		Programme     func(childComplexity int) int
+		Programmes    func(childComplexity int) int
 		Reason        func(childComplexity int) int
 		Semester      func(childComplexity int) int
 		TeachingHours func(childComplexity int) int
@@ -1508,6 +1509,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BigCourse.Programme(childComplexity), true
+	case "BigCourse.programmes":
+		if e.ComplexityRoot.BigCourse.Programmes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BigCourse.Programmes(childComplexity), true
 	case "BigCourse.reason":
 		if e.ComplexityRoot.BigCourse.Reason == nil {
 			break
@@ -8199,14 +8206,16 @@ type BigCourseRow {
 }
 
 """
-One big course: one module in one programme in one semester, across that programme's cohorts of
-it. Held in the winter and again in the summer, or in two programmes, it is two courses.
+One big course: one module in one semester, across every programme and cohort the professor holds
+it in. Held in the winter and again in the summer it is two courses; held for two programmes in
+the same semester it is one.
 
-Big means compulsory in the programme or in a basket other than the FWP electives, not a seminar
-(neither a module of course type ` + "`" + `SEMINAR` + "`" + ` nor one where the professor holds only seminar parts),
-and either at least 6 hours of it held by the professor, or the whole cohort reached (a single
-cohort, or a lecture held once for all) with the professor holding the lecture. Seminars and FWP
-electives still count towards the hours.
+Big means compulsory or in a basket other than the FWP electives in at least one of those
+programmes, not a seminar (neither a module of course type ` + "`" + `SEMINAR` + "`" + ` nor one where the professor
+holds only seminar parts), and either at least 6 hours held by the professor, summed over the
+programmes where it qualifies, or the whole cohort of one such programme reached (a single cohort,
+or a lecture held once for all) with the professor holding the lecture. Seminars and FWP electives
+still count towards the hours of the row.
 """
 type BigCourse {
   "Four digits, a hyphen and SS or WS."
@@ -8215,9 +8224,12 @@ type BigCourse {
   moduleId: ID!
   "The module's name."
   moduleName: String!
-  "The programme it counts in."
+  "The first of ` + "`" + `programmes` + "`" + `."
   programme: Programme!
-  "The teaching hours the professor holds of it."
+    @deprecated(reason: "A course spans every programme it is held in; use ` + "`" + `programmes` + "`" + `.")
+  "The programmes it counts in, by code: where it is compulsory or in a basket and held by the professor."
+  programmes: [Programme!]!
+  "The teaching hours the professor holds of it, summed over ` + "`" + `programmes` + "`" + `."
   teachingHours: Float!
   "Why it counts as big."
   reason: BigCourseReason!
@@ -12556,6 +12568,8 @@ func (ec *executionContext) childFields_BigCourse(ctx context.Context, field gra
 		return ec.fieldContext_BigCourse_moduleName(ctx, field)
 	case "programme":
 		return ec.fieldContext_BigCourse_programme(ctx, field)
+	case "programmes":
+		return ec.fieldContext_BigCourse_programmes(ctx, field)
 	case "teachingHours":
 		return ec.fieldContext_BigCourse_teachingHours(ctx, field)
 	case "reason":

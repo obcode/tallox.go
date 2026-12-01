@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"github.com/google/uuid"
 
@@ -20,7 +21,7 @@ import (
 //     from BigCourseLoadForOne one, below that the rule does not apply.
 //   - A course is one module in one programme in one semester, across the cohorts of that
 //     programme. Held in the winter and again in the summer, or in two programmes, it counts
-//     twice.
+//     twice. (Changed on 2026-12-01, see below.)
 //   - It is big when it is compulsory there or in a basket other than the FWP electives, and
 //     either the professor holds at least BigCourseHours of it themselves, or it reaches the
 //     whole cohort (a single cohort, or a lecture held once for all) and the professor holds that
@@ -37,6 +38,13 @@ import (
 //   - The overview can be read for one semester instead of the study year: that semester's hours
 //     and big courses, the same thresholds. A study year whose winter is not planned yet would
 //     otherwise halve everybody's average.
+//
+// Changed on 2026-12-01, as the faculty council's rule reads: the same module held by the same
+// professor in the same semester is one course, however many programmes or cohorts it serves (a
+// cohort mixed from two programmes, or a cohort of its own per programme). Its hours are summed
+// over the programmes where it qualifies, and it is big when that sum reaches BigCourseHours or
+// when it reaches the whole cohort of one of them with the professor holding the lecture —
+// merging programmes never turns a big course small. Winter and summer still count twice.
 //
 // The status is advice for the planning and blocks nothing.
 
@@ -109,14 +117,54 @@ func (h BigCourseHolding) Big() (BigCourseReason, bool) {
 	}
 }
 
-// BigCourse is one big course counted for a professor.
+// BigCourse is one big course counted for a professor: one module in one semester.
 type BigCourse struct {
 	SemesterCode string
 	ModuleID     uuid.UUID
 	ModuleName   string
-	Programme    Programme
-	Hours        float64
-	Reason       BigCourseReason
+	// Programmes are the ones it qualifies in, by code. Never empty.
+	Programmes []Programme
+	// Hours are the professor's hours of it, summed over Programmes.
+	Hours  float64
+	Reason BigCourseReason
+}
+
+// bigCourseOf decides whether the holdings of one module in one semester — one per programme — make
+// a big course. Only the programmes where it qualifies count: their hours are summed, and the
+// whole cohort of any one of them is enough. Hours win over the cohort, as in Big.
+func bigCourseOf(holdings []BigCourseHolding) (BigCourse, bool) {
+	var (
+		course   BigCourse
+		byCohort bool
+	)
+	for _, h := range holdings {
+		if !h.Eligible {
+			continue
+		}
+		if course.Programmes == nil {
+			course.SemesterCode, course.ModuleID, course.ModuleName =
+				h.SemesterCode, h.ModuleID, h.ModuleName
+		}
+		course.Programmes = append(course.Programmes, h.Programme)
+		course.Hours += h.Hours
+		if reason, big := h.Big(); big && reason == BigCourseByCohort {
+			byCohort = true
+		}
+	}
+	switch {
+	case len(course.Programmes) == 0:
+		return BigCourse{}, false
+	case course.Hours >= BigCourseHours:
+		course.Reason = BigCourseByHours
+	case byCohort:
+		course.Reason = BigCourseByCohort
+	default:
+		return BigCourse{}, false
+	}
+	sort.SliceStable(course.Programmes, func(i, j int) bool {
+		return course.Programmes[i].Code < course.Programmes[j].Code
+	})
+	return course, true
 }
 
 // BigCourseProfessor is one professor of the roster, as the store reads it.
@@ -285,6 +333,15 @@ func bigCourseRows(roster []BigCourseProfessor, holdings []BigCourseHolding, win
 		rows[i] = BigCourseRow{BigCourseProfessor: p, Term: term, Courses: []BigCourse{}}
 		byTeacher[p.Holder.TeacherID] = &rows[i]
 	}
+	// The holdings of one module in one semester, in the order they first appear, so the courses
+	// keep the store's order: winter first.
+	type courseKey struct {
+		teacher  uuid.UUID
+		semester string
+		module   uuid.UUID
+	}
+	var order []courseKey
+	grouped := make(map[courseKey][]BigCourseHolding)
 	for _, h := range holdings {
 		row, ok := byTeacher[h.TeacherID]
 		if !ok {
@@ -295,15 +352,16 @@ func bigCourseRows(roster []BigCourseProfessor, holdings []BigCourseHolding, win
 		} else {
 			row.SummerHours += h.Hours
 		}
-		if reason, big := h.Big(); big {
-			row.Courses = append(row.Courses, BigCourse{
-				SemesterCode: h.SemesterCode,
-				ModuleID:     h.ModuleID,
-				ModuleName:   h.ModuleName,
-				Programme:    h.Programme,
-				Hours:        h.Hours,
-				Reason:       reason,
-			})
+		k := courseKey{h.TeacherID, h.SemesterCode, h.ModuleID}
+		if _, seen := grouped[k]; !seen {
+			order = append(order, k)
+		}
+		grouped[k] = append(grouped[k], h)
+	}
+	for _, k := range order {
+		if course, big := bigCourseOf(grouped[k]); big {
+			row := byTeacher[k.teacher]
+			row.Courses = append(row.Courses, course)
 		}
 	}
 	return rows

@@ -113,8 +113,9 @@ type BigCourseHoldingsRow struct {
 }
 
 // What each professor holds in the two semesters of a study year, one row per semester, module and
-// programme across the cohorts (tracks) of that programme — the grain the rule counts a course at:
-// the same module in two programmes, or in the winter and again in the summer, is two courses.
+// programme across the cohorts (tracks) of that programme. The rule counts a course one level up —
+// one module in one semester across its programmes, domain.bigCourseOf — and needs this grain to
+// tell in which programmes it qualifies.
 //
 //	hours            the teaching hours of the person's own parts there
 //	holds_lecture    the person holds a lecture part there

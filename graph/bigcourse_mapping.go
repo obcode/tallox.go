@@ -36,11 +36,16 @@ func bigCourseOverviewModel(o domain.BigCourseOverview) *model.BigCourseOverview
 			row.SubjectGroups = append(row.SubjectGroups, subjectGroupRefModel(&g))
 		}
 		for _, c := range r.Courses {
+			programmes := make([]*model.Programme, 0, len(c.Programmes))
+			for _, p := range c.Programmes {
+				programmes = append(programmes, programmeModel(p))
+			}
 			row.Courses = append(row.Courses, &model.BigCourse{
 				Semester:      c.SemesterCode,
 				ModuleID:      c.ModuleID.String(),
 				ModuleName:    c.ModuleName,
-				Programme:     programmeModel(c.Programme),
+				Programme:     programmes[0],
+				Programmes:    programmes,
 				TeachingHours: c.Hours,
 				Reason:        model.BigCourseReason(c.Reason),
 			})

@@ -14,6 +14,7 @@ Jahresmittel mindestens zwei große Pflicht- oder Korbfächer je Studienjahr, ab
 - Nur Profs laut ZPA: keine Honorarprofs, keine Lehrbeauftragten. Gelistet, wer Kollege ist
   (Konto mit LECTURER oder Fachgruppe) oder im Studienjahr etwas hält — so erscheinen Profs ohne Konto.
 - Ein Fach = (Modul, Studiengang, Semester) über alle Züge. Zweimal gehalten zählt zweimal.
+  **Geändert am 2026-12-01**, siehe unten: jetzt (Modul, Semester) über alle Studiengänge.
 - **Groß** = Pflicht im Studiengang oder in einem Korb, der nicht FWP ist (Korbname enthält das
   Wort „FWP“ → FWP; FWP-Platzhalter nie), **und** entweder ≥ 6 SWS selbst gehalten (auch über
   beide Züge) oder ganze Kohorte (ein Zug, oder Vorlesung `serves_sibling_tracks`) und die Person
@@ -40,6 +41,15 @@ Kein `@fullReach`, weil die eigene Zeile durch jede Tür lesbar bleibt.
   Instanz, `SemesterHasInstances` in `semester.sql`, nicht in `big_courses.sql`, weil die
   Filter-Wache dort jede Query auf den Personenfilter prüft) — die GUI schlägt damit das
   geplante Semester vor.
+
+**Geändert am 2026-12-01 (Issue 69 im Tracker, Ollis Freigabe):** Ein Fach = (Person, Modul,
+Semester) über alle Studiengänge und Züge (Mischkohorte, eigene Züge je Studiengang). Die Query
+bleibt beim Korn je Studiengang; `domain.bigCourseOf` fasst zusammen. Nur Studiengänge, in denen
+es qualifiziert (Pflicht/Korb, kein Seminar-only), zählen: deren SWS werden summiert (≥ 6), und die
+ganze Kohorte **eines** davon genügt — Zusammenfassen macht nie ein großes Fach klein. API:
+`BigCourse.programmes` (nach Kürzel), `programme` deprecated (= erstes). WiSe und SoSe zählen
+weiter getrennt. Die GUI („WD, WT“ in „Gezählte Fächer“, Hilfe-Text) folgt erst nach dem
+Backend-Release, weil sie das Schema aus dem Release zieht.
 
 Offen/zu prüfen: wie FWP-Körbe im echten ZPA heißen (lokal kein Cache). Tests: `internal/store/bigcourses_test.go`, `bootstrap/bigcourses_test.go`,
 `internal/policy/bigcourses_test.go`, `internal/domain/bigcourses_test.go`.

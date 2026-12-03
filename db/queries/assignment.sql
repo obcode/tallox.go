@@ -197,6 +197,73 @@ WHERE id = sqlc.arg(replacing)::uuid
   AND instance_part_id = sqlc.arg(instance_part_id)::uuid
 RETURNING id;
 
+-- name: AssignmentHolder :one
+-- Who holds an assignment before it is replaced, locked until the replacement commits. Ids only:
+-- the caller compares it with the new holder to decide whether the CiE offer is adopted (see
+-- AdoptCiEOffers), and nothing of it leaves the store.
+SELECT person_id FROM assignment WHERE id = sqlc.arg(id)::uuid FOR UPDATE;
+
+-- name: AdoptCiEOffers :execrows
+-- List a cohort as a course in English (CiE) where the person who teaches it offered that with
+-- their wish. Decided 2026-12-03: the offer made with the wish is adopted once the person holds a
+-- part of the cohort, so nobody has to tick the box a second time.
+--
+-- Only once the semester's assignments are published. course_instance.cie is public, the
+-- assignment is not until then, and a box that ticked itself the moment somebody was put on a
+-- part would tell everybody who was. Publishing adopts for the whole semester at once (semester
+-- given), and after that every new assignment adopts for its own cohort (assignment given).
+--
+-- Only ever sets, never clears: a listing somebody took off again stays off unless a new person
+-- comes onto the cohort. That is why an assignment adopts only for an assignee who held nothing
+-- else of the cohort before — handing somebody a second laboratory group, or editing the note,
+-- is not a reason to undo their own decision.
+--
+-- Only where the module allows English (domain.EnglishPossible, spelled out here), the same rule
+-- setCourseInstanceCiE applies; a wish could carry the offer under a catalogue that has changed
+-- since. "Holds a part of the cohort" is TeachesCourseInstance's reading: a lecture shared with
+-- the parallel cohorts counts for each of them, so an offer on IF1B is adopted by whoever gives the
+-- one lecture that sits on IF1A.
+UPDATE course_instance ci
+SET cie = true,
+    updated_at = now()
+FROM module m, semester sem
+WHERE m.id = ci.module_id
+  AND sem.id = ci.semester_id
+  AND sem.assignments_published_at IS NOT NULL
+  AND (sqlc.narg('semester_id')::uuid IS NULL OR ci.semester_id = sqlc.narg('semester_id')::uuid)
+  AND NOT ci.cie
+  AND (m.source = 'LOCAL' OR m.teaching_language = 'EN' OR m.other_language = 'EN')
+  AND EXISTS (
+      SELECT 1
+      FROM wish w
+      JOIN course_instance holder
+        ON holder.semester_id = ci.semester_id
+       AND holder.module_id = ci.module_id
+       AND holder.programme_id = ci.programme_id
+      JOIN instance_part ip
+        ON ip.course_instance_id = holder.id
+       AND (holder.id = ci.id OR ip.serves_sibling_tracks)
+      JOIN assignment a
+        ON a.instance_part_id = ip.id
+       AND a.person_id = w.person_id
+      WHERE w.course_instance_id = ci.id
+        AND w.cie
+        AND (sqlc.narg('assignment_id')::uuid IS NULL OR a.id = sqlc.narg('assignment_id')::uuid)
+        AND (sqlc.narg('assignment_id')::uuid IS NULL OR NOT EXISTS (
+            SELECT 1
+            FROM course_instance other_holder
+            JOIN instance_part other_ip
+              ON other_ip.course_instance_id = other_holder.id
+             AND (other_holder.id = ci.id OR other_ip.serves_sibling_tracks)
+            JOIN assignment other
+              ON other.instance_part_id = other_ip.id
+            WHERE other_holder.semester_id = ci.semester_id
+              AND other_holder.module_id = ci.module_id
+              AND other_holder.programme_id = ci.programme_id
+              AND other.person_id = w.person_id
+              AND other.id <> a.id))
+  );
+
 -- name: InstancePartTaughtBy :one
 -- Who else teaches a part, read when a fill came back empty: the two reasons it can are different
 -- sentences. NULL for ours.

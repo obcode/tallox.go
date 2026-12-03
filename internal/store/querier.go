@@ -92,6 +92,26 @@ type Querier interface {
 	// here in the statement. The key still closes the race with a revocation.
 	AddSubjectGroupLead(ctx context.Context, arg AddSubjectGroupLeadParams) (int64, error)
 	AddSubjectGroupMembership(ctx context.Context, arg AddSubjectGroupMembershipParams) error
+	// List a cohort as a course in English (CiE) where the person who teaches it offered that with
+	// their wish. Decided 2026-12-03: the offer made with the wish is adopted once the person holds a
+	// part of the cohort, so nobody has to tick the box a second time.
+	//
+	// Only once the semester's assignments are published. course_instance.cie is public, the
+	// assignment is not until then, and a box that ticked itself the moment somebody was put on a
+	// part would tell everybody who was. Publishing adopts for the whole semester at once (semester
+	// given), and after that every new assignment adopts for its own cohort (assignment given).
+	//
+	// Only ever sets, never clears: a listing somebody took off again stays off unless a new person
+	// comes onto the cohort. That is why an assignment adopts only for an assignee who held nothing
+	// else of the cohort before — handing somebody a second laboratory group, or editing the note,
+	// is not a reason to undo their own decision.
+	//
+	// Only where the module allows English (domain.EnglishPossible, spelled out here), the same rule
+	// setCourseInstanceCiE applies; a wish could carry the offer under a catalogue that has changed
+	// since. "Holds a part of the cohort" is TeachesCourseInstance's reading: a lecture shared with
+	// the parallel cohorts counts for each of them, so an offer on IF1B is adopted by whoever gives the
+	// one lecture that sits on IF1A.
+	AdoptCiEOffers(ctx context.Context, arg AdoptCiEOffersParams) (int64, error)
 	// A teacher entered by hand whom the source now lists: the same address is the same human.
 	//
 	// Runs before ProjectTeachers. Writing the reference into the existing row and switching its
@@ -242,6 +262,10 @@ type Querier interface {
 	// One row per person asked about: when they last confirmed (or NULL), and whether that still
 	// matches what they hold. A person with no confirmation row comes back with both NULL/false.
 	AssignmentConfirmationStates(ctx context.Context, arg AssignmentConfirmationStatesParams) ([]AssignmentConfirmationStatesRow, error)
+	// Who holds an assignment before it is replaced, locked until the replacement commits. Ids only:
+	// the caller compares it with the new holder to decide whether the CiE offer is adopted (see
+	// AdoptCiEOffers), and nothing of it leaves the store.
+	AssignmentHolder(ctx context.Context, id uuid.UUID) (uuid.NullUUID, error)
 	// The same context, reached from an assignment rather than from a part. For clearing one.
 	AssignmentWriteContextByID(ctx context.Context, id uuid.UUID) (AssignmentWriteContextByIDRow, error)
 	// Assignments: who holds each part of a course instance.
@@ -1201,6 +1225,10 @@ type Querier interface {
 	// Keyed by the schema, because an advisory lock is database-wide: the integration tests run one
 	// schema each, in parallel, in one database, and a constant key had them skip each other's ticks.
 	LockNotificationDispatch(ctx context.Context) (bool, error)
+	// Whether the assignments are published already, with the row locked until the publication
+	// commits: the first publication adopts the CiE offers of the semester (AdoptCiEOffers), a second
+	// one must not do that again.
+	LockSemesterAssignmentsPublished(ctx context.Context, id uuid.UUID) (bool, error)
 	// Whether an address is already somebody's account, other than through this very teacher row.
 	//
 	// A person with an account and no teacher row is assignable as that person already. A teacher

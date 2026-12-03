@@ -78,3 +78,18 @@ Unbekannte Werte (Liste, Wörter) gehören wie bei `std_lang` in den Projektions
 - Tests: `TestProjectionMapsTheOtherLanguage`, `TestWhoTeachesACohort`,
   `TestTheCiEListingFollowsTheFormatOrTheTeaching`, `TestWhereEnglishIsPossible`, und in
   `bootstrap/instance_language_rule_test.go` die drei Regeln durch alle Türen.
+
+**CiE-Angebot wird übernommen (2026-12-03, Issue #72):** Wer einen Teil eines Zugs hält und beim
+Wunsch CiE angeboten hat, bekommt den Zug als CiE gelistet — aber **erst ab der Veröffentlichung
+der Zuteilung**, weil `course_instance.cie` öffentlich ist und die Zuteilung nicht (ein Häkchen,
+das sich beim `setAssignment` setzt, verrät, wer zugeteilt wurde). Eine Query, `AdoptCiEOffers`
+in `assignment.sql` (schreibt, liest `wish` nur im Subquery eines `:execrows`, daher erlaubt):
+`publishAssignments` übernimmt beim *ersten* Aufruf für das ganze Semester (gesperrt über
+`LockSemesterAssignmentsPublished`, gleiche Transaktion), danach jede neue Zuteilung für ihren Zug
+in `FillPart`/`ReplaceAssignment` (Transaktion; die Query prüft `assignments_published_at` selbst).
+Setzt nur, nimmt nie ab; und nur für jemanden, der vorher nichts vom Zug hielt — eine korrigierte
+Notiz oder eine zweite Praktikumsgruppe holt ein selbst abgenommenes CiE nicht zurück. Englisch muss
+im Modulhandbuch stehen (`EnglishPossible` in SQL nachgebaut). Nachgeholt per Migration
+`20261203200000_adopt_cie_offers.sql` für veröffentlichte, nicht FINAL-Semester. Die GUI zeigt vor
+der Veröffentlichung unter „Meine Lehre → Zuteilungen“ einen Hinweis aus `myWishes` — kein neues
+API-Feld. Tests: `bootstrap/instance_cie_adoption_test.go`.

@@ -104,6 +104,13 @@ RETURNING id, code, phase, wishes_published_at, created_at, updated_at,
        desired_hours_frozen_at, desired_hours_frozen_by, desired_hours_published_at,
        desired_hours_published_by, assignment_confirmation_due, assignment_confirmation_due_by;
 
+-- name: LockSemesterAssignmentsPublished :one
+-- Whether the assignments are published already, with the row locked until the publication
+-- commits: the first publication adopts the CiE offers of the semester (AdoptCiEOffers), a second
+-- one must not do that again.
+SELECT (assignments_published_at IS NOT NULL)::boolean AS published
+FROM semester WHERE id = $1 FOR UPDATE;
+
 -- name: PublishSemesterAssignments :one
 -- Idempotent, and it keeps the *first* timestamp. Same shape as PublishSemesterWishes, and the
 -- same argument: publishing twice is not an error, but the moment it happened is a fact about the

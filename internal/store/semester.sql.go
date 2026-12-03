@@ -217,6 +217,21 @@ func (q *Queries) FreezeSemesterDesiredHours(ctx context.Context, arg FreezeSeme
 	return i, err
 }
 
+const lockSemesterAssignmentsPublished = `-- name: LockSemesterAssignmentsPublished :one
+SELECT (assignments_published_at IS NOT NULL)::boolean AS published
+FROM semester WHERE id = $1 FOR UPDATE
+`
+
+// Whether the assignments are published already, with the row locked until the publication
+// commits: the first publication adopts the CiE offers of the semester (AdoptCiEOffers), a second
+// one must not do that again.
+func (q *Queries) LockSemesterAssignmentsPublished(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, lockSemesterAssignmentsPublished, id)
+	var published bool
+	err := row.Scan(&published)
+	return published, err
+}
+
 const markPlanningSemester = `-- name: MarkPlanningSemester :one
 UPDATE semester
 SET is_planning_semester = true,

@@ -668,10 +668,13 @@ type CourseInstance struct {
 	// `false` means the cohort follows the catalogue, and keeps following it when the catalogue
 	// changes. A decision that agrees with the catalogue is not stored as one.
 	TaughtInEnglishOverridden bool `json:"taughtInEnglishOverridden"`
-	// Whether this cohort is listed as a course in English (CiE): an explicit listing, set by hand.
+	// Whether this cohort is listed as a course in English (CiE): an explicit listing.
 	//
 	// Not the same as `taughtInEnglish`. A cohort may run in English without being listed, and the
-	// listing is what the faculty offers as a course in English. `false` unless somebody set it.
+	// listing is what the faculty offers as a course in English. `false` unless somebody set it
+	// (`setCourseInstanceCiE`) or the person who holds a part of the cohort offered it with the wish
+	// (`Wish.cie`) — that offer is adopted when the assignments are published, and on every new
+	// assignment after that, never before: the listing is public and the assignment is not.
 	Cie bool `json:"cie"`
 	// Which seminar this cohort is, or `null` for the ordinary cohort whose module's name says what it
 	// is.
@@ -1958,8 +1961,10 @@ type Wish struct {
 	// Not a count of anything: it is the owner's own statement, and reading it tells nobody how many
 	// others there are.
 	TrackLimit *int `json:"trackLimit,omitempty"`
-	// The owner's offer to give the cohort as a course in English (CiE). An offer and nothing more: it
-	// does not list the cohort (`CourseInstance.cie`) and is no criterion of the assignment.
+	// The owner's offer to give the cohort as a course in English (CiE). No criterion of the
+	// assignment. Once the owner holds a part of the cohort and the assignments are published, the
+	// offer is adopted: the cohort is listed (`CourseInstance.cie`), and the owner may take it off the
+	// list again with `setCourseInstanceCiE`. Before that it lists nothing.
 	//
 	// Visible wherever the wish is, like `priority`.
 	Cie bool `json:"cie"`

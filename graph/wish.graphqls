@@ -103,8 +103,10 @@ type Wish {
   """
   trackLimit: Int
   """
-  The owner's offer to give the cohort as a course in English (CiE). An offer and nothing more: it
-  does not list the cohort (`CourseInstance.cie`) and is no criterion of the assignment.
+  The owner's offer to give the cohort as a course in English (CiE). No criterion of the
+  assignment. Once the owner holds a part of the cohort and the assignments are published, the
+  offer is adopted: the cohort is listed (`CourseInstance.cie`), and the owner may take it off the
+  list again with `setCourseInstanceCiE`. Before that it lists nothing.
 
   Visible wherever the wish is, like `priority`.
   """

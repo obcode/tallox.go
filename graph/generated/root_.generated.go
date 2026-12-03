@@ -6371,6 +6371,11 @@ extend type Mutation {
   cannot take a decision away from somebody who has. Since the lead of the module's subject group
   and the lead of the instance's study programme may both write this row, that is not a formality.
 
+  Once the semester's assignments are published, putting somebody on a part who holds nothing
+  else of the cohort and offered it as a course in English with the wish (` + "`" + `Wish.cie` + "`" + `) lists the
+  cohort as one (` + "`" + `CourseInstance.cie` + "`" + `). Before publication it does not, because the listing is
+  public and would give the assignment away; ` + "`" + `publishAssignments` + "`" + ` catches up.
+
   Refusals: ` + "`" + `ASSIGNMENT_PHASE_CLOSED` + "`" + ` once the semester is ` + "`" + `FINAL` + "`" + `, ` + "`" + `NOT_YOUR_SUBJECT` + "`" + ` when you are
   responsible for neither the subject nor the programme, ` + "`" + `PART_ALREADY_ASSIGNED` + "`" + ` when you believed
   a part was free and it is not, ` + "`" + `ASSIGNMENT_MOVED_ON` + "`" + ` when the assignment you named is no longer
@@ -6427,6 +6432,10 @@ extend type Mutation {
 
   Listing needs a module whose description names English (` + "`" + `Module.englishPossible` + "`" + `); taking a
   cohort off the list never does.
+
+  Not the only way a cohort gets listed: an offer made with the wish (` + "`" + `Wish.cie` + "`" + `) is adopted once
+  its owner holds a part of the cohort and the assignments are published (` + "`" + `publishAssignments` + "`" + `).
+  A cohort taken off the list here stays off until somebody new comes onto it.
 
   Refusals: ` + "`" + `INSTANCE_NOT_FOUND` + "`" + `, ` + "`" + `NOT_YOUR_SUBJECT` + "`" + `, ` + "`" + `ASSIGNMENT_PHASE_CLOSED` + "`" + `,
   ` + "`" + `ENGLISH_NOT_OFFERED` + "`" + `.
@@ -8425,10 +8434,13 @@ type CourseInstance {
   """
   taughtInEnglishOverridden: Boolean!
   """
-  Whether this cohort is listed as a course in English (CiE): an explicit listing, set by hand.
+  Whether this cohort is listed as a course in English (CiE): an explicit listing.
 
   Not the same as ` + "`" + `taughtInEnglish` + "`" + `. A cohort may run in English without being listed, and the
-  listing is what the faculty offers as a course in English. ` + "`" + `false` + "`" + ` unless somebody set it.
+  listing is what the faculty offers as a course in English. ` + "`" + `false` + "`" + ` unless somebody set it
+  (` + "`" + `setCourseInstanceCiE` + "`" + `) or the person who holds a part of the cohort offered it with the wish
+  (` + "`" + `Wish.cie` + "`" + `) — that offer is adopted when the assignments are published, and on every new
+  assignment after that, never before: the listing is public and the assignment is not.
   """
   cie: Boolean!
   """
@@ -10580,6 +10592,9 @@ extend type Mutation {
 
   **There is no way back.** Calling it twice is not an error and does not move the timestamp.
 
+  The first call also lists as a course in English (` + "`" + `CourseInstance.cie` + "`" + `) every cohort whose holder
+  offered that with the wish (` + "`" + `Wish.cie` + "`" + `). A second call does not repeat that.
+
   ` + "`" + `@fullReach` + "`" + ` like ` + "`" + `publishWishes` + "`" + `: it cannot be undone and is the moment a confidentiality rule
   stops applying, so a plain token does not get it; a token minted with ` + "`" + `fullReach` + "`" + ` does.
   """
@@ -11424,8 +11439,10 @@ type Wish {
   """
   trackLimit: Int
   """
-  The owner's offer to give the cohort as a course in English (CiE). An offer and nothing more: it
-  does not list the cohort (` + "`" + `CourseInstance.cie` + "`" + `) and is no criterion of the assignment.
+  The owner's offer to give the cohort as a course in English (CiE). No criterion of the
+  assignment. Once the owner holds a part of the cohort and the assignments are published, the
+  offer is adopted: the cohort is listed (` + "`" + `CourseInstance.cie` + "`" + `), and the owner may take it off the
+  list again with ` + "`" + `setCourseInstanceCiE` + "`" + `. Before that it lists nothing.
 
   Visible wherever the wish is, like ` + "`" + `priority` + "`" + `.
   """

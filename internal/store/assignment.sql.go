@@ -13,6 +13,81 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adoptCiEOffers = `-- name: AdoptCiEOffers :execrows
+UPDATE course_instance ci
+SET cie = true,
+    updated_at = now()
+FROM module m, semester sem
+WHERE m.id = ci.module_id
+  AND sem.id = ci.semester_id
+  AND sem.assignments_published_at IS NOT NULL
+  AND ($1::uuid IS NULL OR ci.semester_id = $1::uuid)
+  AND NOT ci.cie
+  AND (m.source = 'LOCAL' OR m.teaching_language = 'EN' OR m.other_language = 'EN')
+  AND EXISTS (
+      SELECT 1
+      FROM wish w
+      JOIN course_instance holder
+        ON holder.semester_id = ci.semester_id
+       AND holder.module_id = ci.module_id
+       AND holder.programme_id = ci.programme_id
+      JOIN instance_part ip
+        ON ip.course_instance_id = holder.id
+       AND (holder.id = ci.id OR ip.serves_sibling_tracks)
+      JOIN assignment a
+        ON a.instance_part_id = ip.id
+       AND a.person_id = w.person_id
+      WHERE w.course_instance_id = ci.id
+        AND w.cie
+        AND ($2::uuid IS NULL OR a.id = $2::uuid)
+        AND ($2::uuid IS NULL OR NOT EXISTS (
+            SELECT 1
+            FROM course_instance other_holder
+            JOIN instance_part other_ip
+              ON other_ip.course_instance_id = other_holder.id
+             AND (other_holder.id = ci.id OR other_ip.serves_sibling_tracks)
+            JOIN assignment other
+              ON other.instance_part_id = other_ip.id
+            WHERE other_holder.semester_id = ci.semester_id
+              AND other_holder.module_id = ci.module_id
+              AND other_holder.programme_id = ci.programme_id
+              AND other.person_id = w.person_id
+              AND other.id <> a.id))
+  )
+`
+
+type AdoptCiEOffersParams struct {
+	SemesterID   uuid.NullUUID
+	AssignmentID uuid.NullUUID
+}
+
+// List a cohort as a course in English (CiE) where the person who teaches it offered that with
+// their wish. Decided 2026-12-03: the offer made with the wish is adopted once the person holds a
+// part of the cohort, so nobody has to tick the box a second time.
+//
+// Only once the semester's assignments are published. course_instance.cie is public, the
+// assignment is not until then, and a box that ticked itself the moment somebody was put on a
+// part would tell everybody who was. Publishing adopts for the whole semester at once (semester
+// given), and after that every new assignment adopts for its own cohort (assignment given).
+//
+// Only ever sets, never clears: a listing somebody took off again stays off unless a new person
+// comes onto the cohort. That is why an assignment adopts only for an assignee who held nothing
+// else of the cohort before — handing somebody a second laboratory group, or editing the note,
+// is not a reason to undo their own decision.
+//
+// Only where the module allows English (domain.EnglishPossible, spelled out here), the same rule
+// setCourseInstanceCiE applies; a wish could carry the offer under a catalogue that has changed
+// since. "Holds a part of the cohort" is TeachesCourseInstance's reading: a lecture shared with
+// the parallel cohorts counts for each of them, so an offer on IF1B is adopted by whoever gives the
+// one lecture that sits on IF1A.
+func (q *Queries) AdoptCiEOffers(ctx context.Context, arg AdoptCiEOffersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, adoptCiEOffers, arg.SemesterID, arg.AssignmentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const assignablePersonExists = `-- name: AssignablePersonExists :one
 SELECT EXISTS (SELECT 1 FROM person WHERE id = $1::uuid AND active)
 `
@@ -181,6 +256,20 @@ func (q *Queries) AssignmentByID(ctx context.Context, arg AssignmentByIDParams) 
 		&i.AssigneeSortName,
 	)
 	return i, err
+}
+
+const assignmentHolder = `-- name: AssignmentHolder :one
+SELECT person_id FROM assignment WHERE id = $1::uuid FOR UPDATE
+`
+
+// Who holds an assignment before it is replaced, locked until the replacement commits. Ids only:
+// the caller compares it with the new holder to decide whether the CiE offer is adopted (see
+// AdoptCiEOffers), and nothing of it leaves the store.
+func (q *Queries) AssignmentHolder(ctx context.Context, id uuid.UUID) (uuid.NullUUID, error) {
+	row := q.db.QueryRow(ctx, assignmentHolder, id)
+	var person_id uuid.NullUUID
+	err := row.Scan(&person_id)
+	return person_id, err
 }
 
 const assignmentWriteContextByID = `-- name: AssignmentWriteContextByID :one

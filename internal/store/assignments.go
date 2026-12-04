@@ -190,9 +190,20 @@ func (a *Assignments) AssignmentWriteContext(ctx context.Context,
 }
 
 // FillPart puts somebody on a part nobody holds.
+//
+// In one transaction with the adoption of the assignee's CiE offer (AdoptCiEOffers), which only
+// acts once the semester's assignments are published: the listing is part of the same decision,
+// and an assignment that stood while its listing failed would leave the box to be ticked by hand
+// after all.
 func (a *Assignments) FillPart(ctx context.Context, partID uuid.UUID, who domain.Assignee,
 	note string, by uuid.UUID) (uuid.UUID, error) {
-	id, err := New(a.pool).FillInstancePart(ctx, FillInstancePartParams{
+	tx, err := a.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("cannot begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	id, err := New(tx).FillInstancePart(ctx, FillInstancePartParams{
 		InstancePartID: partID,
 		PersonID:       nullUUID(nonNilUUID(who.PersonID)),
 		TeacherID:      nullUUID(nonNilUUID(who.TeacherID)),
@@ -212,7 +223,24 @@ func (a *Assignments) FillPart(ctx context.Context, partID uuid.UUID, who domain
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("cannot fill the part: %w", err)
 	}
+	if err := adoptCiEOffer(ctx, New(tx), id); err != nil {
+		return uuid.Nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("cannot commit: %w", err)
+	}
 	return id, nil
+}
+
+// adoptCiEOffer lists the cohort of a new assignment as CiE where its holder offered that with the
+// wish — see AdoptCiEOffers for when it acts and when it deliberately does not.
+func adoptCiEOffer(ctx context.Context, q *Queries, assignmentID uuid.UUID) error {
+	if _, err := q.AdoptCiEOffers(ctx, AdoptCiEOffersParams{
+		AssignmentID: uuid.NullUUID{UUID: assignmentID, Valid: true},
+	}); err != nil {
+		return fmt.Errorf("cannot adopt the CiE offer: %w", err)
+	}
+	return nil
 }
 
 // whyNotFilled tells apart the reasons a fill can come back empty. Read after the fact, so it can
@@ -234,7 +262,24 @@ func (a *Assignments) whyNotFilled(ctx context.Context, partID uuid.UUID) error 
 // ReplaceAssignment hands a part to somebody else, while the named assignment is still there.
 func (a *Assignments) ReplaceAssignment(ctx context.Context, partID, replacing uuid.UUID,
 	who domain.Assignee, note string, by uuid.UUID) (uuid.UUID, error) {
-	id, err := New(a.pool).ReplaceAssignment(ctx, ReplaceAssignmentParams{
+	tx, err := a.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("cannot begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := New(tx)
+
+	// Who held it until now, so that a replacement by the same person — a corrected note — does
+	// not adopt their CiE offer again after they may have taken the listing off.
+	previous, err := q.AssignmentHolder(ctx, replacing)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, domain.ErrAssignmentMovedOn
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("cannot read the assignment: %w", err)
+	}
+
+	id, err := q.ReplaceAssignment(ctx, ReplaceAssignmentParams{
 		InstancePartID: partID,
 		Replacing:      replacing,
 		PersonID:       nullUUID(nonNilUUID(who.PersonID)),
@@ -253,6 +298,14 @@ func (a *Assignments) ReplaceAssignment(ctx context.Context, partID, replacing u
 	}
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("cannot replace the assignment: %w", err)
+	}
+	if who.PersonID != uuid.Nil && (!previous.Valid || previous.UUID != who.PersonID) {
+		if err := adoptCiEOffer(ctx, q, id); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("cannot commit: %w", err)
 	}
 	return id, nil
 }

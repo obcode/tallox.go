@@ -152,11 +152,37 @@ func (s *Semesters) OpenWishWindows(ctx context.Context, id uuid.UUID) ([]domain
 
 // PublishSemesterAssignments makes who holds what visible to everybody. Idempotent — see the
 // query.
+//
+// The first publication also lists as CiE every cohort whose holder offered that with the wish
+// (AdoptCiEOffers), in the same transaction: until now the listing would have given the
+// assignment away, from now on it is public anyway. A second publication adopts nothing, so a
+// listing somebody took off since stays off.
 func (s *Semesters) PublishSemesterAssignments(ctx context.Context, id uuid.UUID,
 ) (domain.Semester, error) {
-	row, err := s.q.PublishSemesterAssignments(ctx, id)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return domain.Semester{}, fmt.Errorf("cannot begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := New(tx)
+
+	published, err := q.LockSemesterAssignmentsPublished(ctx, id)
+	if err != nil {
+		return domain.Semester{}, fmt.Errorf("cannot read the semester: %w", err)
+	}
+	row, err := q.PublishSemesterAssignments(ctx, id)
 	if err != nil {
 		return domain.Semester{}, fmt.Errorf("cannot publish assignments: %w", err)
+	}
+	if !published {
+		if _, err := q.AdoptCiEOffers(ctx, AdoptCiEOffersParams{
+			SemesterID: uuid.NullUUID{UUID: id, Valid: true},
+		}); err != nil {
+			return domain.Semester{}, fmt.Errorf("cannot adopt the CiE offers: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.Semester{}, fmt.Errorf("cannot commit: %w", err)
 	}
 	return semesterFrom(row), nil
 }

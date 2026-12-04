@@ -139,10 +139,13 @@ type CourseInstance {
   """
   taughtInEnglishOverridden: Boolean!
   """
-  Whether this cohort is listed as a course in English (CiE): an explicit listing, set by hand.
+  Whether this cohort is listed as a course in English (CiE): an explicit listing.
 
   Not the same as `taughtInEnglish`. A cohort may run in English without being listed, and the
-  listing is what the faculty offers as a course in English. `false` unless somebody set it.
+  listing is what the faculty offers as a course in English. `false` unless somebody set it
+  (`setCourseInstanceCiE`) or the person who holds a part of the cohort offered it with the wish
+  (`Wish.cie`) — that offer is adopted when the assignments are published, and on every new
+  assignment after that, never before: the listing is public and the assignment is not.
   """
   cie: Boolean!
   """

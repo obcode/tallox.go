@@ -254,6 +254,11 @@ extend type Mutation {
   cannot take a decision away from somebody who has. Since the lead of the module's subject group
   and the lead of the instance's study programme may both write this row, that is not a formality.
 
+  Once the semester's assignments are published, putting somebody on a part who holds nothing
+  else of the cohort and offered it as a course in English with the wish (`Wish.cie`) lists the
+  cohort as one (`CourseInstance.cie`). Before publication it does not, because the listing is
+  public and would give the assignment away; `publishAssignments` catches up.
+
   Refusals: `ASSIGNMENT_PHASE_CLOSED` once the semester is `FINAL`, `NOT_YOUR_SUBJECT` when you are
   responsible for neither the subject nor the programme, `PART_ALREADY_ASSIGNED` when you believed
   a part was free and it is not, `ASSIGNMENT_MOVED_ON` when the assignment you named is no longer
@@ -310,6 +315,10 @@ extend type Mutation {
 
   Listing needs a module whose description names English (`Module.englishPossible`); taking a
   cohort off the list never does.
+
+  Not the only way a cohort gets listed: an offer made with the wish (`Wish.cie`) is adopted once
+  its owner holds a part of the cohort and the assignments are published (`publishAssignments`).
+  A cohort taken off the list here stays off until somebody new comes onto it.
 
   Refusals: `INSTANCE_NOT_FOUND`, `NOT_YOUR_SUBJECT`, `ASSIGNMENT_PHASE_CLOSED`,
   `ENGLISH_NOT_OFFERED`.

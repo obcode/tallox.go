@@ -294,7 +294,19 @@ func TestADailySubscriptionWaitsForTheMorning(t *testing.T) {
 	f.release(t)
 
 	// Settled, but the delivery arrives after this morning's slot, so tomorrow's takes it.
+	//
+	// Unless the slot itself falls between the release and the settled tick: the delivery is then
+	// older than this morning's slot and due at once, which is right. The release happens at the
+	// database's real now(), so a run in those minutes before the slot (CI at 07:0x, local time
+	// UTC) saw a mail and failed although the dispatcher did what it should.
 	now := later()
+	slot := time.Date(now.Year(), now.Month(), now.Day(), 7, 10, 0, 0, time.Local)
+	if !slot.After(now) && slot.After(time.Now().Add(-time.Minute)) {
+		if got := recipients(f.tick(t, now)); !slices.Equal(got, []string{testdata.Eins.Mail}) {
+			t.Fatalf("the slot passed after the release, and the morning sent to %v", got)
+		}
+		return
+	}
 	if sent := f.tick(t, now); len(sent) != 0 {
 		t.Fatalf("a daily subscription sent %d mails at once", len(sent))
 	}

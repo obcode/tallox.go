@@ -7,32 +7,71 @@ package graph
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/obcode/tallox.go/graph/model"
+	"github.com/obcode/tallox.go/internal/principal"
 )
 
 // CreateServiceAccount is the resolver for the createServiceAccount field.
 func (r *mutationResolver) CreateServiceAccount(ctx context.Context, name string) (*model.ServiceAccount, error) {
-	panic(fmt.Errorf("not implemented: CreateServiceAccount - createServiceAccount"))
+	account, err := r.Services.Create(ctx, principal.From(ctx), name)
+	if err != nil {
+		return nil, serviceAccountFacing(err)
+	}
+	return r.serviceAccountModel(ctx, account)
 }
 
 // SetServiceAccountActive is the resolver for the setServiceAccountActive field.
 func (r *mutationResolver) SetServiceAccountActive(ctx context.Context, id string, active bool) (*model.ServiceAccount, error) {
-	panic(fmt.Errorf("not implemented: SetServiceAccountActive - setServiceAccountActive"))
+	accountID, err := parseID(id)
+	if err != nil {
+		return nil, err
+	}
+	account, err := r.Services.SetActive(ctx, principal.From(ctx), accountID, active)
+	if err != nil {
+		return nil, serviceAccountFacing(err)
+	}
+	return r.serviceAccountModel(ctx, account)
 }
 
 // CreateServiceAccountToken is the resolver for the createServiceAccountToken field.
 func (r *mutationResolver) CreateServiceAccountToken(ctx context.Context, account string, description string, expiresInDays *int) (*model.CreatedPersonalAccessToken, error) {
-	panic(fmt.Errorf("not implemented: CreateServiceAccountToken - createServiceAccountToken"))
+	accountID, err := parseID(account)
+	if err != nil {
+		return nil, err
+	}
+	created, err := r.Services.CreateToken(ctx, principal.From(ctx), accountID, description, expiresInDays)
+	if err != nil {
+		return nil, serviceAccountFacing(err)
+	}
+	return &model.CreatedPersonalAccessToken{
+		Token:  tokenModel(created.Record),
+		Secret: created.Plaintext,
+	}, nil
 }
 
 // RevokeServiceAccountToken is the resolver for the revokeServiceAccountToken field.
 func (r *mutationResolver) RevokeServiceAccountToken(ctx context.Context, id string) (*model.PersonalAccessToken, error) {
-	panic(fmt.Errorf("not implemented: RevokeServiceAccountToken - revokeServiceAccountToken"))
+	record, err := r.Services.RevokeToken(ctx, principal.From(ctx), id)
+	if err != nil {
+		return nil, serviceAccountFacing(err)
+	}
+	return tokenModel(record), nil
 }
 
 // ServiceAccounts is the resolver for the serviceAccounts field.
 func (r *queryResolver) ServiceAccounts(ctx context.Context) ([]*model.ServiceAccount, error) {
-	panic(fmt.Errorf("not implemented: ServiceAccounts - serviceAccounts"))
+	accounts, err := r.Services.Accounts(ctx, principal.From(ctx))
+	if err != nil {
+		return nil, serviceAccountFacing(err)
+	}
+	out := make([]*model.ServiceAccount, 0, len(accounts))
+	for _, a := range accounts {
+		m, err := r.serviceAccountModel(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }

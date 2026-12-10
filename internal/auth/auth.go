@@ -107,6 +107,10 @@ type Person struct {
 	// SubjectGroups are the subject groups this person is a member of — not the ones they lead,
 	// which are RoleScopes. Carried for the same reason.
 	SubjectGroups []uuid.UUID
+	// ServiceAccount marks another system rather than a human being (migration
+	// 20261210100000). The browser door refuses such a row; the token door builds an actor
+	// confined to the export — see principal.Actor.ServiceAccount.
+	ServiceAccount bool
 }
 
 // Token is a Personal Access Token as stored, with its owner.

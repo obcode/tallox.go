@@ -7,12 +7,26 @@ package graph
 
 import (
 	"context"
-	"fmt"
+	"time"
 
 	"github.com/obcode/tallox.go/graph/model"
+	"github.com/obcode/tallox.go/internal/domain"
+	"github.com/obcode/tallox.go/internal/principal"
 )
 
 // ZpaExport is the resolver for the zpaExport field.
 func (r *queryResolver) ZpaExport(ctx context.Context, semester string) (model.JSON, error) {
-	panic(fmt.Errorf("not implemented: ZpaExport - zpaExport"))
+	sources := domain.ZPAExportSources{
+		Semesters:  r.Planning,
+		Catalogue:  r.Catalogue,
+		Demand:     r.Demand,
+		Assignment: r.Staffing,
+		Marks:      r.Marks,
+	}
+	server := domain.ZPAExportServer{Version: r.Build.Version, Commit: r.Build.Commit}
+	doc, err := sources.ExportJSON(ctx, principal.From(ctx), semester, server, time.Now())
+	if err != nil {
+		return nil, semesterReadError(err)
+	}
+	return model.JSON(doc), nil
 }

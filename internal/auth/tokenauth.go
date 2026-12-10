@@ -153,6 +153,21 @@ func (a *TokenAuthenticator) Authenticate(ctx context.Context, r *http.Request) 
 
 	a.markUsed(parsed.ID)
 
+	if stored.Owner.ServiceAccount {
+		// Another system. Judged without roles, memberships or full reach whatever rows exist —
+		// the database refuses them besides — and confined to the export by policy.ScopesAllow.
+		// What it then reads is what any account reads.
+		return principal.Actor{
+			ID:             stored.Owner.ID,
+			Mail:           stored.Owner.Mail,
+			Name:           stored.Owner.Name,
+			Scopes:         stored.Scopes,
+			Kind:           principal.KindToken,
+			TokenID:        stored.ID,
+			ServiceAccount: true,
+		}, nil
+	}
+
 	return principal.Actor{
 		ID:   stored.Owner.ID,
 		Mail: stored.Owner.Mail,

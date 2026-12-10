@@ -180,6 +180,7 @@ type teacherRow struct {
 	LastSemester         *string
 	IsUser               bool
 	EnteredByHand        bool
+	ZpaID                string
 }
 
 func teacherFrom(row teacherRow) domain.Teacher {
@@ -197,6 +198,7 @@ func teacherFrom(row teacherRow) domain.Teacher {
 		LastSemester:         stringOrEmpty(row.LastSemester),
 		IsUser:               row.IsUser,
 		EnteredByHand:        row.EnteredByHand,
+		ZPAID:                row.ZpaID,
 	}
 }
 

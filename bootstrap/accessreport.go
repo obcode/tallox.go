@@ -164,6 +164,22 @@ func printAccessReport(out io.Writer, report domain.AccessReport, since time.Dur
 		w.printf("  Wünsche — und dürfen planen. Widerrufen kann sie nur die Person selbst.\n")
 	}
 
+	// Names systems, not people: which other systems hold a token, and until when.
+	if len(s.ServiceAccountTokens) > 0 {
+		w.printf("\nTECHNISCHE KONTEN\n")
+		for _, tok := range s.ServiceAccountTokens {
+			state := ""
+			if !tok.Active {
+				state = "  (Konto abgeschaltet)"
+			}
+			w.printf("  %-30s %-16s bis %s  %4d Zugriffe  %s%s\n",
+				tok.Account, tok.TokenID, tok.ExpiresAt.Format("2006-01-02"), tok.Operations,
+				tok.Description, state)
+		}
+		w.printf("\n  Diese Tokens lesen nur den Export (zpaExport): Bedarf und veröffentlichte\n")
+		w.printf("  Zuteilungen. Widerrufen unter /verwaltung/technische-konten.\n")
+	}
+
 	if mail != nil {
 		last := "noch keine"
 		if !mail.LastSentAt.IsZero() {

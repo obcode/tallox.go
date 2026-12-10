@@ -340,11 +340,16 @@ func TestEveryDemandMutationRefusesAToken(t *testing.T) {
 // which roles, the access log, and sending announcements (2026-11-10: a mail to the faculty in
 // somebody's name belongs to a sign-in, and its preview answers how many an audience reaches).
 // Adding a field here is cheap and needs no argument; taking
-// one away is a change to that decision and should be the visible diff it is.
+// one away is a change to that decision and should be the visible diff it is. The service
+// accounts (2026-12-10) joined for the reason the tokens are here: an account that could mint
+// its own tokens from a token would never expire.
 var interactiveOnlyFields = []string{
 	"Mutation.createPerson", "Mutation.createPersonalAccessToken", "Mutation.renamePerson",
 	"Mutation.revokePersonalAccessToken", "Mutation.sendAnnouncement", "Mutation.setPersonActive", "Mutation.setPersonProgrammes",
 	"Mutation.setPersonRoles", "Mutation.setTeacherAdmitted",
+	"Mutation.createServiceAccount", "Mutation.setServiceAccountActive",
+	"Mutation.createServiceAccountToken", "Mutation.revokeServiceAccountToken",
+	"Query.serviceAccounts",
 	"Query.accessLog", "Query.accessSummary", "Query.diagnoseAccess", "Query.myTokens",
 	"Query.people", "Query.person", "Query.previewAnnouncement", "Query.roleGrants",
 	"Query.teacherAccounts",

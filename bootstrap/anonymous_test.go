@@ -164,6 +164,7 @@ func everyServiceHandler(s *storetest.Schema) http.Handler {
 			Tokens: store.NewDirectory(pool),
 		},
 		Tokens:        domain.NewTokenService(store.NewTokens(pool), nil),
+		Services:      domain.NewServiceAccountService(store.NewTokens(pool), store.NewTokens(pool), nil),
 		People:        domain.NewPeopleService(store.NewPeople(pool), nil),
 		Planning:      planning,
 		Import:        domain.NewZPASyncService(store.NewZPA(pool), nil, store.NewZPALock(pool), catalogue),

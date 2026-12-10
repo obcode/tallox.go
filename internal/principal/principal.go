@@ -174,6 +174,11 @@ type Actor struct {
 	//
 	// The secret is never here. It is compared once, in internal/auth, and then forgotten.
 	TokenID string
+	// ServiceAccount is set for a token that belongs to another system rather than a person —
+	// the ZPA's timetabling, fetching a semester's plan (2026-12-10). Such an actor carries no
+	// roles, scopes or memberships of its own, never acts with full reach, and is confined to the
+	// export area by policy.ScopesAllow. Like FullReach, meaningful only on a token.
+	ServiceAccount bool
 }
 
 // Anonymous is the caller with no identity: no proxy header, no token.
@@ -203,7 +208,7 @@ func (a Actor) Interactive() bool { return a.Kind == KindInteractive }
 // is ignored, so that a stray flag on an interactive or anonymous actor cannot be read as a
 // grant of anything.
 func (a Actor) ActsWithFullReach() bool {
-	return a.Interactive() || (a.Kind == KindToken && a.FullReach)
+	return a.Interactive() || (a.Kind == KindToken && a.FullReach && !a.ServiceAccount)
 }
 
 // Narrowed reports whether this actor asked to be judged by fewer roles than they hold.

@@ -3,6 +3,8 @@ package policy_test
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/obcode/tallox.go/internal/policy"
 	"github.com/obcode/tallox.go/internal/principal"
 )
@@ -354,6 +356,43 @@ func TestOnlyPublicIsExempt(t *testing.T) {
 		default:
 			if allowed {
 				t.Errorf("%s is reachable for a token that does not hold it", want)
+			}
+		}
+	}
+}
+
+// TestAServiceAccountReachesTheExportAndNothingElse pins the Kind term for service accounts:
+// whatever its token carries — the right scope, no scope (which means "unrestricted" for a
+// person's token), every scope, full reach — it reaches EXPORT:READ and PUBLIC and nothing else.
+func TestAServiceAccountReachesTheExportAndNothingElse(t *testing.T) {
+	t.Parallel()
+
+	everything := make([]string, 0)
+	for _, area := range policy.AllScopeAreas() {
+		everything = append(everything, policy.Scope{Area: area, Verb: policy.ScopeVerbWrite}.String())
+	}
+	carries := map[string][]string{
+		"the export scope": {"EXPORT:READ"},
+		"no scope":         nil,
+		"every scope":      everything,
+	}
+	for name, scopes := range carries {
+		for _, fullReach := range []bool{false, true} {
+			actor := principal.Actor{
+				ID: uuid.New(), Kind: principal.KindToken, TokenID: "T",
+				ServiceAccount: true, Scopes: scopes, FullReach: fullReach,
+			}
+			if actor.ActsWithFullReach() || policy.MayActWithFullReach(actor) {
+				t.Errorf("%s, fullReach=%v: a service account acts with full reach", name, fullReach)
+			}
+			for _, area := range policy.AllScopeAreas() {
+				for _, verb := range policy.AllScopeVerbs() {
+					want := policy.Scope{Area: area, Verb: verb}
+					expect := area == policy.ScopeAreaPublic || want == (policy.Scope{Area: policy.ScopeAreaExport, Verb: policy.ScopeVerbRead})
+					if got := policy.ScopesAllow(actor, want); got != expect {
+						t.Errorf("%s, fullReach=%v: policy.ScopesAllow(%s) = %v, want %v", name, fullReach, want, got, expect)
+					}
+				}
 			}
 		}
 	}

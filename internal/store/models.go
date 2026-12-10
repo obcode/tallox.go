@@ -305,12 +305,13 @@ type NotificationSubscription struct {
 }
 
 type Person struct {
-	ID        uuid.UUID
-	Mail      string
-	Name      string
-	Active    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID             uuid.UUID
+	Mail           string
+	Name           string
+	Active         bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ServiceAccount bool
 }
 
 type PersonProgrammeScope struct {

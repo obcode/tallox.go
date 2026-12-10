@@ -22,6 +22,9 @@ type Resolver struct {
 	// Tokens is token management. Nil in the handful of tests that only ask for buildInfo —
 	// a resolver that panics on a field nobody exercised is louder than a fake that answers.
 	Tokens *domain.TokenService
+	// Services is the administration of service accounts, on the same terms as Tokens. Not
+	// called ServiceAccounts: that is the generated queryResolver method for the field.
+	Services *domain.ServiceAccountService
 	// People is user administration, on the same terms as Tokens.
 	People *domain.PeopleService
 	// Wishes is the wish phase: who has registered interest in which instance part.

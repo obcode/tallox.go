@@ -58,7 +58,12 @@ SELECT
     -- The subject groups this person is a member of (not the ones they lead — those are role
     -- scopes). Read by one rule only: the wishes a lead has shown to their group.
     ARRAY(SELECT psg.subject_group_id FROM person_subject_group psg
-          WHERE psg.person_id = p.id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups
+          WHERE psg.person_id = p.id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups,
+    -- The browser door refuses a service account (auth.ErrServiceAccount). It cannot arrive
+    -- here through a real sign-in — its address is under .invalid — but X-Remote-User is also
+    -- how a developer looks at the application as somebody else, and that path must not be
+    -- able to sign in as one either.
+    p.service_account
 FROM person p
 LEFT JOIN person_role pr
     ON pr.person_id = p.id
@@ -94,7 +99,10 @@ LEFT JOIN person_role pr
     ON pr.person_id = p.id
    AND (pr.expires_at IS NULL OR pr.expires_at > now())
 LEFT JOIN teacher t ON t.mail = p.mail
-WHERE p.id = $1
+-- A service account is not a person to administer here: renaming it, granting it a role or
+-- switching it off goes through service_account.sql, so that none of those paths has to
+-- remember what such an account may not be given.
+WHERE p.id = $1 AND NOT p.service_account
 GROUP BY p.id, t.short_name;
 
 -- name: ListPeople :many
@@ -143,6 +151,8 @@ WHERE (sqlc.narg('search')::text IS NULL
        OR p.name ILIKE '%' || sqlc.narg('search')::text || '%'
        OR t.short_name ILIKE '%' || sqlc.narg('search')::text || '%')
   AND (sqlc.arg('include_inactive')::boolean OR p.active)
+  -- Service accounts are not people and have a screen of their own (service_account.sql).
+  AND NOT p.service_account
 GROUP BY p.id, t.short_name
 ORDER BY COALESCE(NULLIF(t.short_name, ''), p.name), p.mail;
 

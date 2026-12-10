@@ -131,6 +131,10 @@ func teacherModel(t domain.Teacher) *model.Teacher {
 		IsUser:               t.IsUser,
 		EnteredByHand:        t.EnteredByHand,
 	}
+	if t.ZPAID != "" {
+		id := t.ZPAID
+		out.ZpaID = &id
+	}
 	// The three that are absent rather than empty. A mail address the source does not have is
 	// null and not "", because the difference decides whether this person can ever be connected
 	// to somebody who signs in.

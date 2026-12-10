@@ -79,6 +79,15 @@ type CreatePersonParams struct {
 	Name string
 }
 
+type CreatePersonRow struct {
+	ID        uuid.UUID
+	Mail      string
+	Name      string
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 // People and their role grants.
 //
 // Every read that resolves an identity returns the roles with it, in one round trip. Two
@@ -93,9 +102,9 @@ type CreatePersonParams struct {
 // one that hides people from the administration screen.
 // The id is supplied by the caller rather than defaulted, so that a fixture, a seed and an
 // import can all say who they are creating before the insert happens.
-func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error) {
+func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (CreatePersonRow, error) {
 	row := q.db.QueryRow(ctx, createPerson, arg.ID, arg.Mail, arg.Name)
-	var i Person
+	var i CreatePersonRow
 	err := row.Scan(
 		&i.ID,
 		&i.Mail,
@@ -121,6 +130,15 @@ type EnsurePersonParams struct {
 	Name string
 }
 
+type EnsurePersonRow struct {
+	ID        uuid.UUID
+	Mail      string
+	Name      string
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 // Get this mail address a person row, creating one if there is none.
 //
 // The reconciliation of the protected administrators runs through here on every start, so it
@@ -132,9 +150,9 @@ type EnsurePersonParams struct {
 // a future ZPA import, must not be renamed back on the next restart by a value somebody typed
 // into a YAML file once. The DO UPDATE therefore writes a column back to itself — a true
 // no-op that still produces a row to return, which DO NOTHING does not.
-func (q *Queries) EnsurePerson(ctx context.Context, arg EnsurePersonParams) (Person, error) {
+func (q *Queries) EnsurePerson(ctx context.Context, arg EnsurePersonParams) (EnsurePersonRow, error) {
 	row := q.db.QueryRow(ctx, ensurePerson, arg.ID, arg.Mail, arg.Name)
-	var i Person
+	var i EnsurePersonRow
 	err := row.Scan(
 		&i.ID,
 		&i.Mail,
@@ -232,6 +250,8 @@ WHERE ($1::text IS NULL
        OR p.name ILIKE '%' || $1::text || '%'
        OR t.short_name ILIKE '%' || $1::text || '%')
   AND ($2::boolean OR p.active)
+  -- Service accounts are not people and have a screen of their own (service_account.sql).
+  AND NOT p.service_account
 GROUP BY p.id, t.short_name
 ORDER BY COALESCE(NULLIF(t.short_name, ''), p.name), p.mail
 `
@@ -440,7 +460,7 @@ LEFT JOIN person_role pr
     ON pr.person_id = p.id
    AND (pr.expires_at IS NULL OR pr.expires_at > now())
 LEFT JOIN teacher t ON t.mail = p.mail
-WHERE p.id = $1
+WHERE p.id = $1 AND NOT p.service_account
 GROUP BY p.id, t.short_name
 `
 
@@ -457,6 +477,9 @@ type PersonByIDRow struct {
 // Joined to the teacher list like ListPeople, so that one person and the list agree about the
 // name a list is sorted by. Not so for PersonByMail above: that one authenticates every request
 // on the browser door, and a join it has no use for does not belong on that path.
+// A service account is not a person to administer here: renaming it, granting it a role or
+// switching it off goes through service_account.sql, so that none of those paths has to
+// remember what such an account may not be given.
 func (q *Queries) PersonByID(ctx context.Context, id uuid.UUID) (PersonByIDRow, error) {
 	row := q.db.QueryRow(ctx, personByID, id)
 	var i PersonByIDRow
@@ -494,7 +517,12 @@ SELECT
     -- The subject groups this person is a member of (not the ones they lead — those are role
     -- scopes). Read by one rule only: the wishes a lead has shown to their group.
     ARRAY(SELECT psg.subject_group_id FROM person_subject_group psg
-          WHERE psg.person_id = p.id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups
+          WHERE psg.person_id = p.id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups,
+    -- The browser door refuses a service account (auth.ErrServiceAccount). It cannot arrive
+    -- here through a real sign-in — its address is under .invalid — but X-Remote-User is also
+    -- how a developer looks at the application as somebody else, and that path must not be
+    -- able to sign in as one either.
+    p.service_account
 FROM person p
 LEFT JOIN person_role pr
     ON pr.person_id = p.id
@@ -504,13 +532,14 @@ GROUP BY p.id
 `
 
 type PersonByMailRow struct {
-	ID            uuid.UUID
-	Mail          string
-	Name          string
-	Active        bool
-	Roles         []string
-	RoleScopes    []byte
-	SubjectGroups []uuid.UUID
+	ID             uuid.UUID
+	Mail           string
+	Name           string
+	Active         bool
+	Roles          []string
+	RoleScopes     []byte
+	SubjectGroups  []uuid.UUID
+	ServiceAccount bool
 }
 
 // The authentication query of the browser door. mail is citext, so the comparison is
@@ -542,6 +571,7 @@ func (q *Queries) PersonByMail(ctx context.Context, mail string) (PersonByMailRo
 		&i.Roles,
 		&i.RoleScopes,
 		&i.SubjectGroups,
+		&i.ServiceAccount,
 	)
 	return i, err
 }

@@ -343,7 +343,10 @@ WHERE t.id = sqlc.arg(teacher_id)::uuid;
 -- this system, so an inactive row must not become the answer to "who holds this next semester".
 -- It is asked on the way in only — an assignment already on the books survives its holder being
 -- deactivated, which is what the RESTRICT on this column is for.
-SELECT EXISTS (SELECT 1 FROM person WHERE id = sqlc.arg(id)::uuid AND active);
+--
+-- A service account is never assignable (and a trigger refuses the row besides): answering "no
+-- such account" here keeps the refusal the ordinary one instead of a database error.
+SELECT EXISTS (SELECT 1 FROM person WHERE id = sqlc.arg(id)::uuid AND active AND NOT service_account);
 
 -- name: AssignableTeacherExists :one
 -- Whether this catalogue entry may be given teaching.

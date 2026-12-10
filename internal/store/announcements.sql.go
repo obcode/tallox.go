@@ -70,6 +70,9 @@ const announcementRecipients = `-- name: AnnouncementRecipients :many
 SELECT p.id
   FROM person p
  WHERE p.active
+   -- A service account is no audience: its address is under .invalid, and ALL_ACCOUNTS means
+   -- the people who use Tallox.
+   AND NOT p.service_account
    AND CASE $1::text
        WHEN 'SUBJECT_GROUP' THEN EXISTS (
             SELECT 1 FROM person_subject_group psg

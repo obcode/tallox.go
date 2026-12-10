@@ -1704,6 +1704,30 @@ type Semester struct {
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
 }
 
+// A technical account: another system that fetches exports from Tallox, such as the ZPA's
+// timetabling.
+//
+// Not a person. It cannot sign in — the browser door refuses it — holds no roles, belongs to no
+// subject group, cannot be assigned anything and receives no mail. Its tokens are created by an
+// administrator and reach the `EXPORT` area and nothing else, whatever else they would carry:
+// never full reach, never a planning move, never a wish. What an export contains is what any account
+// reads, so through a service account an assignment appears once it is published.
+//
+// Administered in a signed-in browser session only, like people and tokens: a service account that
+// could mint its own tokens from a token would never expire.
+type ServiceAccount struct {
+	ID string `json:"id"`
+	// What the account is for, in the administrator's words: "ZPA Stundenplanung".
+	Name string `json:"name"`
+	// Whether its tokens work. Deactivating stops every token at once, without revoking them one by
+	// one; reactivating brings back the ones that have neither expired nor been revoked.
+	Active    bool      `json:"active"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Its tokens, newest first, including revoked and expired ones — the access log names them by
+	// id, so they stay listed.
+	Tokens []*PersonalAccessToken `json:"tokens"`
+}
+
 // How the current request is being judged.
 //
 // Read this rather than `me` when the question is "what may I do right now": it accounts for a

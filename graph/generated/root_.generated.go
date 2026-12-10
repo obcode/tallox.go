@@ -485,6 +485,8 @@ type ComplexityRoot struct {
 		CreateLocalTeacher                func(childComplexity int, input model.LocalTeacherInput) int
 		CreatePerson                      func(childComplexity int, mail string, name *string) int
 		CreatePersonalAccessToken         func(childComplexity int, description string, expiresInDays *int, scopes []*model.ScopeGrantInput, fullReach bool) int
+		CreateServiceAccount              func(childComplexity int, name string) int
+		CreateServiceAccountToken         func(childComplexity int, account string, description string, expiresInDays *int) int
 		CreateSubjectGroup                func(childComplexity int, code string, name string) int
 		DeclareCourseInstance             func(childComplexity int, input model.DeclareCourseInstanceInput) int
 		DivideInstancePart                func(childComplexity int, id string, teachingHours float64) int
@@ -505,6 +507,7 @@ type ComplexityRoot struct {
 		RenameSubjectGroup                func(childComplexity int, id string, name string) int
 		RequestInstanceCoverage           func(childComplexity int, id string, coveredBy string) int
 		RevokePersonalAccessToken         func(childComplexity int, id string) int
+		RevokeServiceAccountToken         func(childComplexity int, id string) int
 		SendAnnouncement                  func(childComplexity int, audience model.AnnouncementAudienceInput, subject string, body string) int
 		SetAdvanceWish                    func(childComplexity int, semester string, module string, programme string, priority domain.WishPriority, note *string, maxTracks *int) int
 		SetAssignment                     func(childComplexity int, instancePartID string, personID *string, teacherID *string, note *string, replacing *string) int
@@ -530,6 +533,7 @@ type ComplexityRoot struct {
 		SetProgrammePlanningStatus        func(childComplexity int, code string, status domain.ProgrammeStatus) int
 		SetProgrammeQuota                 func(childComplexity int, programme string, studyYear int, teachingHours *float64) int
 		SetReviewComplete                 func(childComplexity int, semester string, programme string, complete bool) int
+		SetServiceAccountActive           func(childComplexity int, id string, active bool) int
 		SetSubjectGroupActive             func(childComplexity int, id string, active bool) int
 		SetSubjectGroupLeads              func(childComplexity int, id string, personIds []string) int
 		SetSubjectGroupMembers            func(childComplexity int, id string, personIds []string) int
@@ -687,6 +691,7 @@ type ComplexityRoot struct {
 		RoleGrants                  func(childComplexity int, personID string) int
 		Semester                    func(childComplexity int, code string) int
 		Semesters                   func(childComplexity int) int
+		ServiceAccounts             func(childComplexity int) int
 		Session                     func(childComplexity int) int
 		StudyYearLoad               func(childComplexity int, studyYear int) int
 		SubjectGroup                func(childComplexity int, id string) int
@@ -700,6 +705,7 @@ type ComplexityRoot struct {
 		Wishes                      func(childComplexity int, semester string, programme *string, module *string, instance *string, person *string) int
 		ZpaCatalogueProjections     func(childComplexity int, limit *int) int
 		ZpaChanges                  func(childComplexity int, runID string) int
+		ZpaExport                   func(childComplexity int, semester string) int
 		ZpaSyncRun                  func(childComplexity int, id string) int
 		ZpaSyncRuns                 func(childComplexity int, limit *int) int
 	}
@@ -739,6 +745,14 @@ type ComplexityRoot struct {
 		ReachablePhases           func(childComplexity int) int
 		WishRounds                func(childComplexity int) int
 		WishesPublishedAt         func(childComplexity int) int
+	}
+
+	ServiceAccount struct {
+		Active    func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		ID        func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Tokens    func(childComplexity int) int
 	}
 
 	Session struct {
@@ -796,6 +810,7 @@ type ComplexityRoot struct {
 		Mail                 func(childComplexity int) int
 		Name                 func(childComplexity int) int
 		SortName             func(childComplexity int) int
+		ZpaID                func(childComplexity int) int
 	}
 
 	TeacherAccount struct {
@@ -2917,6 +2932,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreatePersonalAccessToken(childComplexity, args["description"].(string), args["expiresInDays"].(*int), args["scopes"].([]*model.ScopeGrantInput), args["fullReach"].(bool)), true
+	case "Mutation.createServiceAccount":
+		if e.ComplexityRoot.Mutation.CreateServiceAccount == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createServiceAccount_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateServiceAccount(childComplexity, args["name"].(string)), true
+	case "Mutation.createServiceAccountToken":
+		if e.ComplexityRoot.Mutation.CreateServiceAccountToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createServiceAccountToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateServiceAccountToken(childComplexity, args["account"].(string), args["description"].(string), args["expiresInDays"].(*int)), true
 	case "Mutation.createSubjectGroup":
 		if e.ComplexityRoot.Mutation.CreateSubjectGroup == nil {
 			break
@@ -3132,6 +3169,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokePersonalAccessToken(childComplexity, args["id"].(string)), true
+	case "Mutation.revokeServiceAccountToken":
+		if e.ComplexityRoot.Mutation.RevokeServiceAccountToken == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revokeServiceAccountToken_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevokeServiceAccountToken(childComplexity, args["id"].(string)), true
 	case "Mutation.sendAnnouncement":
 		if e.ComplexityRoot.Mutation.SendAnnouncement == nil {
 			break
@@ -3407,6 +3455,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetReviewComplete(childComplexity, args["semester"].(string), args["programme"].(string), args["complete"].(bool)), true
+	case "Mutation.setServiceAccountActive":
+		if e.ComplexityRoot.Mutation.SetServiceAccountActive == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setServiceAccountActive_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetServiceAccountActive(childComplexity, args["id"].(string), args["active"].(bool)), true
 	case "Mutation.setSubjectGroupActive":
 		if e.ComplexityRoot.Mutation.SetSubjectGroupActive == nil {
 			break
@@ -4430,6 +4489,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Semesters(childComplexity), true
+	case "Query.serviceAccounts":
+		if e.ComplexityRoot.Query.ServiceAccounts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ServiceAccounts(childComplexity), true
 	case "Query.session":
 		if e.ComplexityRoot.Query.Session == nil {
 			break
@@ -4558,6 +4623,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ZpaChanges(childComplexity, args["runId"].(string)), true
+	case "Query.zpaExport":
+		if e.ComplexityRoot.Query.ZpaExport == nil {
+			break
+		}
+
+		args, err := ec.field_Query_zpaExport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ZpaExport(childComplexity, args["semester"].(string)), true
 	case "Query.zpaSyncRun":
 		if e.ComplexityRoot.Query.ZpaSyncRun == nil {
 			break
@@ -4734,6 +4810,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Semester.WishesPublishedAt(childComplexity), true
+
+	case "ServiceAccount.active":
+		if e.ComplexityRoot.ServiceAccount.Active == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.Active(childComplexity), true
+	case "ServiceAccount.createdAt":
+		if e.ComplexityRoot.ServiceAccount.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.CreatedAt(childComplexity), true
+	case "ServiceAccount.id":
+		if e.ComplexityRoot.ServiceAccount.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.ID(childComplexity), true
+	case "ServiceAccount.name":
+		if e.ComplexityRoot.ServiceAccount.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.Name(childComplexity), true
+	case "ServiceAccount.tokens":
+		if e.ComplexityRoot.ServiceAccount.Tokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.Tokens(childComplexity), true
 
 	case "Session.effectiveRoles":
 		if e.ComplexityRoot.Session.EffectiveRoles == nil {
@@ -4974,6 +5081,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Teacher.SortName(childComplexity), true
+	case "Teacher.zpaId":
+		if e.ComplexityRoot.Teacher.ZpaID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Teacher.ZpaID(childComplexity), true
 
 	case "TeacherAccount.account":
 		if e.ComplexityRoot.TeacherAccount.Account == nil {
@@ -6700,6 +6813,14 @@ type Teacher {
   and flags with the examination office's.
   """
   enteredByHand: Boolean!
+  """
+  The examination office's own id for this person, or ` + "`" + `null` + "`" + ` for somebody entered by hand that
+  the ZPA does not list yet.
+
+  The key the ZPA's timetabling prefers when it takes a plan over; the mail address is the
+  fallback. Not a Tallox id — key on ` + "`" + `id` + "`" + ` here.
+  """
+  zpaId: String
 }
 
 """
@@ -9458,6 +9579,18 @@ enum ScopeArea {
   WISHES
 
   """
+  Handing the plan of a semester over to another system: one field that returns the whole
+  semester in a fixed document format.
+
+  The only area a service account's token reaches (besides ` + "`" + `PUBLIC` + "`" + `) — see ` + "`" + `ServiceAccount` + "`" + `. An
+  ordinary token reaches it too, unless its scopes leave it out; what the document contains is
+  decided by the same visibility rules as the course instances and assignments of ` + "`" + `PLANNING` + "`" + `.
+
+  Fields: ` + "`" + `zpaExport` + "`" + `.
+  """
+  EXPORT
+
+  """
   Personal Access Token management. Not reachable through a token at all — those fields are
   ` + "`" + `@interactiveOnly` + "`" + `, so that a leaked token cannot mint its successors.
 
@@ -9486,7 +9619,9 @@ enum ScopeArea {
   ` + "`" + `setTeacherAdmitted` + "`" + `, ` + "`" + `zpaSyncRuns` + "`" + `, ` + "`" + `zpaSyncRun` + "`" + `, ` + "`" + `zpaChanges` + "`" + `, ` + "`" + `zpaCatalogueProjections` + "`" + `,
   ` + "`" + `syncZpaNow` + "`" + `, ` + "`" + `projectZpaCatalogue` + "`" + `, ` + "`" + `accessLog` + "`" + `, ` + "`" + `accessSummary` + "`" + `,
   ` + "`" + `createSubjectGroup` + "`" + `, ` + "`" + `renameSubjectGroup` + "`" + `, ` + "`" + `setSubjectGroupActive` + "`" + `,
-  ` + "`" + `setSubjectGroupMembers` + "`" + `, ` + "`" + `setSubjectGroupLeads` + "`" + `.
+  ` + "`" + `setSubjectGroupMembers` + "`" + `, ` + "`" + `setSubjectGroupLeads` + "`" + `,
+  ` + "`" + `serviceAccounts` + "`" + `, ` + "`" + `createServiceAccount` + "`" + `, ` + "`" + `setServiceAccountActive` + "`" + `,
+  ` + "`" + `createServiceAccountToken` + "`" + `, ` + "`" + `revokeServiceAccountToken` + "`" + `.
   """
   ADMIN
 }
@@ -9523,6 +9658,42 @@ A moment in time, as an RFC 3339 string — for example ` + "`" + `2026-08-01T14
 Always in Europe/Berlin, the timezone the planning runs in.
 """
 scalar Time
+`, BuiltIn: false},
+	{Name: "../export.graphqls", Input: `"""
+A JSON document, sent as it is rather than as a GraphQL object.
+
+Used where the document's format is the contract — a file another system already reads — so that
+a script receives exactly what it would have read from the file, without a selection set that has
+to list every field.
+"""
+scalar JSON
+
+extend type Query {
+  """
+  The plan of one semester as the ZPA's timetabling takes it over: format ` + "`" + `tallox-zpa-export` + "`" + `,
+  version 1.
+
+  The document is what an uploaded export file contains — ` + "`" + `readiness` + "`" + ` per study programme, and
+  ` + "`" + `instances` + "`" + `, each with its ` + "`" + `parts` + "`" + ` and the assignment of each part. Ids are Tallox ids and
+  stable between two exports, so two documents can be compared by ` + "`" + `parts[].id` + "`" + `. A study programme
+  is ` + "`" + `ready` + "`" + ` when its lead has reported the review complete *and* the semester's assignments are
+  published. That is an announcement, not a lock: everything stays editable until ` + "`" + `FINAL` + "`" + `.
+
+  Built under the caller's own visibility, like ` + "`" + `courseInstances` + "`" + ` and ` + "`" + `assignments` + "`" + `: through a
+  service account or a plain token an assignment appears once the semester's assignments are
+  published, and ` + "`" + `confirmation` + "`" + ` is filled only for a caller with full reach. Wishes are never
+  part of it.
+
+  At the assignment, ` + "`" + `zpaId` + "`" + ` is the examination office's id of the person where Tallox knows it
+  (` + "`" + `null` + "`" + ` otherwise — somebody entered by hand); ` + "`" + `mail` + "`" + ` is the fallback key.
+
+  Refusals: ` + "`" + `SEMESTER_NOT_FOUND` + "`" + ` for a malformed code.
+  """
+  zpaExport(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+  ): JSON! @scope(area: EXPORT, verb: READ)
+}
 `, BuiltIn: false},
 	{Name: "../notification.graphqls", Input: `# Mail: subscriptions to what the planning makes official, and announcements by those who lead it.
 #
@@ -10627,6 +10798,90 @@ extend type Mutation {
   **There is no way back.** Calling it twice is not an error and does not move the timestamp.
   """
   publishDesiredHours(code: String!): Semester! @fullReach @scope(area: PLANNING, verb: WRITE)
+}
+`, BuiltIn: false},
+	{Name: "../serviceaccount.graphqls", Input: `"""
+A technical account: another system that fetches exports from Tallox, such as the ZPA's
+timetabling.
+
+Not a person. It cannot sign in — the browser door refuses it — holds no roles, belongs to no
+subject group, cannot be assigned anything and receives no mail. Its tokens are created by an
+administrator and reach the ` + "`" + `EXPORT` + "`" + ` area and nothing else, whatever else they would carry:
+never full reach, never a planning move, never a wish. What an export contains is what any account
+reads, so through a service account an assignment appears once it is published.
+
+Administered in a signed-in browser session only, like people and tokens: a service account that
+could mint its own tokens from a token would never expire.
+"""
+type ServiceAccount {
+  id: ID!
+  "What the account is for, in the administrator's words: \"ZPA Stundenplanung\"."
+  name: String!
+  """
+  Whether its tokens work. Deactivating stops every token at once, without revoking them one by
+  one; reactivating brings back the ones that have neither expired nor been revoked.
+  """
+  active: Boolean!
+  createdAt: Time!
+  """
+  Its tokens, newest first, including revoked and expired ones — the access log names them by
+  id, so they stay listed.
+  """
+  tokens: [PersonalAccessToken!]!
+}
+
+extend type Query {
+  """
+  Every service account. ADMIN, in a signed-in browser session; ` + "`" + `null` + "`" + ` through a token.
+  """
+  serviceAccounts: [ServiceAccount!] @interactiveOnly @scope(area: ADMIN, verb: READ)
+}
+
+extend type Mutation {
+  """
+  Create a service account. ADMIN, in a signed-in browser session.
+
+  Refusals: ` + "`" + `SERVICE_ACCOUNT_NAME_REQUIRED` + "`" + ` for an empty name, ` + "`" + `SERVICE_ACCOUNT_EXISTS` + "`" + ` when one of that name
+  exists already.
+  """
+  createServiceAccount(
+    "What the account is for: \"ZPA Stundenplanung\". Unique, case-insensitively."
+    name: String!
+  ): ServiceAccount! @interactiveOnly @scope(area: ADMIN, verb: WRITE)
+
+  """
+  Switch a service account's tokens off or on as a whole. ADMIN, in a signed-in browser session.
+
+  Refusals: ` + "`" + `SERVICE_ACCOUNT_NOT_FOUND` + "`" + `.
+  """
+  setServiceAccountActive(id: ID!, active: Boolean!): ServiceAccount! @interactiveOnly @scope(area: ADMIN, verb: WRITE)
+
+  """
+  Create a token for a service account. ADMIN, in a signed-in browser session; the secret comes
+  back once, here, to be handed to whoever runs the other system.
+
+  The token carries ` + "`" + `EXPORT: READ` + "`" + ` and nothing else, and never full reach. It lives 365 days
+  unless ` + "`" + `expiresInDays` + "`" + ` says fewer (` + "`" + `TOKEN_LIFETIME_OUT_OF_RANGE` + "`" + ` outside 1–365), and is listed
+  in the nightly access report while it is valid.
+
+  Refusals: ` + "`" + `SERVICE_ACCOUNT_NOT_FOUND` + "`" + `, ` + "`" + `TOKEN_DESCRIPTION_REQUIRED` + "`" + `.
+  """
+  createServiceAccountToken(
+    account: ID!
+    "Where it is used: \"zpa-test\", \"Produktion\"."
+    description: String!
+    "How many days it should live. 365 if you leave this out, 365 at most, 1 at least."
+    expiresInDays: Int
+  ): CreatedPersonalAccessToken! @interactiveOnly @scope(area: ADMIN, verb: WRITE)
+
+  """
+  Withdraw a service account's token. ADMIN, in a signed-in browser session. Immediate; revoking a
+  revoked token changes nothing.
+
+  Refusals: ` + "`" + `TOKEN_NOT_FOUND` + "`" + `, also for a token that belongs to a person rather than to a service
+  account — those are revoked by their owner.
+  """
+  revokeServiceAccountToken(id: ID!): PersonalAccessToken! @interactiveOnly @scope(area: ADMIN, verb: WRITE)
 }
 `, BuiltIn: false},
 	{Name: "../session.graphqls", Input: `# The difference between "who you are" and "how this request is being judged".
@@ -13407,6 +13662,22 @@ func (ec *executionContext) childFields_Semester(ctx context.Context, field grap
 	return nil, fmt.Errorf("no field named %q was found under type Semester", field.Name)
 }
 
+func (ec *executionContext) childFields_ServiceAccount(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ServiceAccount_id(ctx, field)
+	case "name":
+		return ec.fieldContext_ServiceAccount_name(ctx, field)
+	case "active":
+		return ec.fieldContext_ServiceAccount_active(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_ServiceAccount_createdAt(ctx, field)
+	case "tokens":
+		return ec.fieldContext_ServiceAccount_tokens(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ServiceAccount", field.Name)
+}
+
 func (ec *executionContext) childFields_Session(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "person":
@@ -13517,6 +13788,8 @@ func (ec *executionContext) childFields_Teacher(ctx context.Context, field graph
 		return ec.fieldContext_Teacher_isUser(ctx, field)
 	case "enteredByHand":
 		return ec.fieldContext_Teacher_enteredByHand(ctx, field)
+	case "zpaId":
+		return ec.fieldContext_Teacher_zpaId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Teacher", field.Name)
 }

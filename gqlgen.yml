@@ -168,6 +168,9 @@ models:
   # graph/model/date.go and repeated for readers of the schema on the scalar itself.
   Date:
     model: github.com/obcode/tallox.go/graph/model.Date
+  # A ready-made document (zpaExport), written into the response as it is. See graph/model/json.go.
+  JSON:
+    model: github.com/obcode/tallox.go/graph/model.JSON
   # Timestamps travel as RFC 3339 strings. gqlgen's Time scalar does the marshalling, so
   # nothing in the domain has to know about the wire format.
   Time:

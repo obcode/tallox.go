@@ -1,0 +1,35 @@
+"""
+A JSON document, sent as it is rather than as a GraphQL object.
+
+Used where the document's format is the contract — a file another system already reads — so that
+a script receives exactly what it would have read from the file, without a selection set that has
+to list every field.
+"""
+scalar JSON
+
+extend type Query {
+  """
+  The plan of one semester as the ZPA's timetabling takes it over: format `tallox-zpa-export`,
+  version 1.
+
+  The document is what an uploaded export file contains — `readiness` per study programme, and
+  `instances`, each with its `parts` and the assignment of each part. Ids are Tallox ids and
+  stable between two exports, so two documents can be compared by `parts[].id`. A study programme
+  is `ready` when its lead has reported the review complete *and* the semester's assignments are
+  published. That is an announcement, not a lock: everything stays editable until `FINAL`.
+
+  Built under the caller's own visibility, like `courseInstances` and `assignments`: through a
+  service account or a plain token an assignment appears once the semester's assignments are
+  published, and `confirmation` is filled only for a caller with full reach. Wishes are never
+  part of it.
+
+  At the assignment, `zpaId` is the examination office's id of the person where Tallox knows it
+  (`null` otherwise — somebody entered by hand); `mail` is the fallback key.
+
+  Refusals: `SEMESTER_NOT_FOUND` for a malformed code.
+  """
+  zpaExport(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+  ): JSON! @scope(area: EXPORT, verb: READ)
+}

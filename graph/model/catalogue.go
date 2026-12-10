@@ -63,6 +63,8 @@ type Teacher struct {
 	LastSemester         *string `json:"lastSemester,omitempty"`
 	IsUser               bool    `json:"isUser"`
 	EnteredByHand        bool    `json:"enteredByHand"`
+	// ZpaID is the examination office's id, nil for somebody entered by hand.
+	ZpaID *string `json:"zpaId,omitempty"`
 }
 
 // Module is a catalogue entry, on the wire.

@@ -172,9 +172,12 @@ func printAccessReport(out io.Writer, report domain.AccessReport, since time.Dur
 			if !tok.Active {
 				state = "  (Konto abgeschaltet)"
 			}
-			w.printf("  %-30s %-16s bis %s  %4d Zugriffe  %s%s\n",
-				tok.Account, tok.TokenID, tok.ExpiresAt.Format("2006-01-02"), tok.Operations,
-				tok.Description, state)
+			until := "bis " + tok.ExpiresAt.Format("2006-01-02")
+			if domain.NeverExpires(tok.ExpiresAt) {
+				until = "unbefristet  "
+			}
+			w.printf("  %-30s %-16s %s  %4d Zugriffe  %s%s\n",
+				tok.Account, tok.TokenID, until, tok.Operations, tok.Description, state)
 		}
 		w.printf("\n  Diese Tokens lesen nur den Export (zpaExport): Bedarf und veröffentlichte\n")
 		w.printf("  Zuteilungen. Widerrufen unter /verwaltung/technische-konten.\n")

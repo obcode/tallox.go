@@ -240,3 +240,19 @@ func TestTheNightlyReportListsServiceAccountTokens(t *testing.T) {
 		}
 	}
 }
+
+// A token without an end says so rather than printing the year 9999.
+func TestTheNightlyReportCallsANeverEndingTokenUnbefristet(t *testing.T) {
+	t.Parallel()
+
+	report := reportWith(nil, nil)
+	report.Summary.ServiceAccountTokens = []domain.ServiceAccountToken{{
+		Account: "ZPA Stundenplanung", Active: true, TokenID: "CCCCCCCCCCCCCCCC",
+		Description: "Betrieb", ExpiresAt: domain.NoExpiry,
+	}}
+	var out strings.Builder
+	bootstrap.PrintAccessReportForTest(&out, report, 24*time.Hour)
+	if text := out.String(); !strings.Contains(text, "unbefristet") || strings.Contains(text, "9999") {
+		t.Errorf("the report does not say unbefristet:\n%s", text)
+	}
+}

@@ -1412,8 +1412,9 @@ type PersonalAccessToken struct {
 	// creation.
 	FullReach bool      `json:"fullReach"`
 	CreatedAt time.Time `json:"createdAt"`
-	// When this token stops working. There is no token without an expiry: 90 days by default, 365
-	// at most.
+	// When this token stops working. A person's token always has one: 90 days by default, 365 at
+	// most. A service account's token may have none, which reads as 31 December 9999 — see
+	// `createServiceAccountToken`.
 	ExpiresAt time.Time `json:"expiresAt"`
 	// Roughly when the token was last used, or `null` if it never was.
 	//
@@ -1714,7 +1715,7 @@ type Semester struct {
 // reads, so through a service account an assignment appears once it is published.
 //
 // Administered in a signed-in browser session only, like people and tokens: a service account that
-// could mint its own tokens from a token would never expire.
+// could mint its own tokens from a token could hand itself new ones forever.
 type ServiceAccount struct {
 	ID string `json:"id"`
 	// What the account is for, in the administrator's words: "ZPA Stundenplanung".

@@ -135,8 +135,8 @@ func serviceAccount(t *testing.T, h http.Handler, name string) (string, string) 
 		t.Fatalf("a service account token carries %v, fullReach=%v; want EXPORT:READ alone",
 			tok.Token.Scopes, tok.Token.FullReach)
 	}
-	if days := time.Until(tok.Token.ExpiresAt).Hours() / 24; days < 364 || days > 366 {
-		t.Errorf("a service account token lives %.0f days by default, want a year", days)
+	if !domain.NeverExpires(tok.Token.ExpiresAt) {
+		t.Errorf("a service account token expires at %s by default, want never", tok.Token.ExpiresAt)
 	}
 	return created.CreateServiceAccount.ID, tok.Secret
 }
@@ -316,6 +316,10 @@ func TestServiceAccountsAreAdministeredInTheBrowserByAnAdministrator(t *testing.
 	}
 
 	admin := graphqltest.New(h).AsUser(testdata.Sechs.Mail).On(graphqltest.Browser)
+	// A person's token keeps its ceiling; "never" is the service accounts' alone.
+	assertRefusal(t, admin.Do(t, `mutation { createPersonalAccessToken(description: "x", expiresInDays: 366) { secret } }`, nil),
+		"TOKEN_LIFETIME_OUT_OF_RANGE")
+
 	assertRefusal(t, admin.Do(t, createServiceAccountMutation, map[string]any{"n": "zpa"}),
 		"SERVICE_ACCOUNT_EXISTS")
 	assertRefusal(t, admin.Do(t, createServiceAccountMutation, map[string]any{"n": "  "}),
@@ -325,6 +329,15 @@ func TestServiceAccountsAreAdministeredInTheBrowserByAnAdministrator(t *testing.
 	assertRefusal(t, admin.Do(t, createServiceTokenMutation,
 		map[string]any{"a": id, "d": "x", "days": 366}), "TOKEN_LIFETIME_OUT_OF_RANGE")
 
+	// An end, when the administrator asks for one.
+	var bounded struct {
+		CreateServiceAccountToken struct{ Token struct{ ExpiresAt time.Time } }
+	}
+	admin.MustQuery(t, createServiceTokenMutation, map[string]any{"a": id, "d": "Probe", "days": 30}, &bounded)
+	if days := time.Until(bounded.CreateServiceAccountToken.Token.ExpiresAt).Hours() / 24; days < 29 || days > 31 {
+		t.Errorf("a 30-day service account token lives %.0f days", days)
+	}
+
 	var listed struct {
 		ServiceAccounts []struct {
 			Name   string
@@ -332,8 +345,8 @@ func TestServiceAccountsAreAdministeredInTheBrowserByAnAdministrator(t *testing.
 		}
 	}
 	admin.MustQuery(t, `{ serviceAccounts { name tokens { id } } }`, nil, &listed)
-	if len(listed.ServiceAccounts) != 1 || len(listed.ServiceAccounts[0].Tokens) != 1 {
-		t.Errorf("serviceAccounts = %+v, want the one account with its token", listed.ServiceAccounts)
+	if len(listed.ServiceAccounts) != 1 || len(listed.ServiceAccounts[0].Tokens) != 2 {
+		t.Errorf("serviceAccounts = %+v, want the one account with its two tokens", listed.ServiceAccounts)
 	}
 }
 

@@ -10811,7 +10811,7 @@ never full reach, never a planning move, never a wish. What an export contains i
 reads, so through a service account an assignment appears once it is published.
 
 Administered in a signed-in browser session only, like people and tokens: a service account that
-could mint its own tokens from a token would never expire.
+could mint its own tokens from a token could hand itself new ones forever.
 """
 type ServiceAccount {
   id: ID!
@@ -10860,9 +10860,11 @@ extend type Mutation {
   Create a token for a service account. ADMIN, in a signed-in browser session; the secret comes
   back once, here, to be handed to whoever runs the other system.
 
-  The token carries ` + "`" + `EXPORT: READ` + "`" + ` and nothing else, and never full reach. It lives 365 days
-  unless ` + "`" + `expiresInDays` + "`" + ` says fewer (` + "`" + `TOKEN_LIFETIME_OUT_OF_RANGE` + "`" + ` outside 1–365), and is listed
-  in the nightly access report while it is valid.
+  The token carries ` + "`" + `EXPORT: READ` + "`" + ` and nothing else, and never full reach. **It does not expire**
+  unless ` + "`" + `expiresInDays` + "`" + ` gives it an end (` + "`" + `TOKEN_LIFETIME_OUT_OF_RANGE` + "`" + ` outside 1–365): another
+  system cannot be asked to sign in again. Such a token's ` + "`" + `expiresAt` + "`" + ` is a moment on 31 December 9999
+  — "never", in a field that has always been non-null. It is listed in the nightly access report
+  for as long as it works, and ends by revocation or by switching the account off.
 
   Refusals: ` + "`" + `SERVICE_ACCOUNT_NOT_FOUND` + "`" + `, ` + "`" + `TOKEN_DESCRIPTION_REQUIRED` + "`" + `.
   """
@@ -10870,7 +10872,7 @@ extend type Mutation {
     account: ID!
     "Where it is used: \"zpa-test\", \"Produktion\"."
     description: String!
-    "How many days it should live. 365 if you leave this out, 365 at most, 1 at least."
+    "How many days it should live, 1 to 365. Leave it out for a token that does not expire."
     expiresInDays: Int
   ): CreatedPersonalAccessToken! @interactiveOnly @scope(area: ADMIN, verb: WRITE)
 
@@ -11484,8 +11486,9 @@ type PersonalAccessToken {
   fullReach: Boolean!
   createdAt: Time!
   """
-  When this token stops working. There is no token without an expiry: 90 days by default, 365
-  at most.
+  When this token stops working. A person's token always has one: 90 days by default, 365 at
+  most. A service account's token may have none, which reads as 31 December 9999 — see
+  ` + "`" + `createServiceAccountToken` + "`" + `.
   """
   expiresAt: Time!
   """

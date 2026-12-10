@@ -164,3 +164,29 @@ func TestTheSummaryListsServiceAccountTokens(t *testing.T) {
 		t.Errorf("service account token = %+v", tok)
 	}
 }
+
+// "Never" is a service account's alone: the database refuses a person's token past 365 days,
+// whatever path writes it, and accepts a service account's that does not expire.
+func TestOnlyAServiceAccountsTokenRunsWithoutAnEnd(t *testing.T) {
+	t.Parallel()
+
+	s := storetest.New(t)
+	ctx := t.Context()
+	storetest.SeedPerson(t, s, testdata.Eins, string(policy.RoleLecturer))
+	account := newServiceAccount(t, s, "ZPA")
+	tokens := store.NewTokens(s.Pool)
+	hash := make([]byte, 32)
+
+	if _, err := tokens.CreateToken(ctx, "PERSONNEVER00000", testdata.Eins.ID(), hash, "x",
+		[]string{}, false, domain.NoExpiry); err == nil {
+		t.Error("the database stored a person's token that does not expire")
+	}
+	if _, err := tokens.CreateToken(ctx, "PERSONYEAR000000", testdata.Eins.ID(), hash, "x",
+		[]string{}, false, time.Now().AddDate(0, 0, 365)); err != nil {
+		t.Errorf("a person's token for 365 days was refused: %v", err)
+	}
+	if _, err := tokens.CreateToken(ctx, "SERVICENEVER0000", account.ID, hash, "Betrieb",
+		[]string{"EXPORT:READ"}, false, domain.NoExpiry); err != nil {
+		t.Errorf("a service account's token without an end was refused: %v", err)
+	}
+}

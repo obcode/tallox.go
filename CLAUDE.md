@@ -278,9 +278,11 @@ keeps it from being a person is enforced in more than one layer:
   cannot change one), `AnnouncementRecipients`, `AssignablePersonExists`.
 - **Administered by ADMIN in a browser only** (`serviceAccounts`, `createServiceAccount`,
   `setServiceAccountActive`, `createServiceAccountToken`, `revokeServiceAccountToken`, all
-  `@interactiveOnly`). A token lives a year by default (`domain.ServiceAccountTokenDays`), at most
-  365 days like every token, and the nightly report lists it (TECHNISCHE KONTEN, not notable on
-  its own).
+  `@interactiveOnly`). A token **does not expire** unless the administrator gives it 1–365 days
+  (`domain.NoExpiry`, 31 December 9999 at midnight UTC — the field stays non-null, and midnight
+  keeps the Berlin rendering in the year 9999). It ends by revocation or by switching the account
+  off; the nightly report lists it every night (TECHNISCHE KONTEN, "unbefristet", not notable on its
+  own). A person's token keeps its 365-day ceiling, also as a trigger in the database.
 
 What the export then contains is what **any account** reads: the demand, and the assignments once
 the semester's are published. The export (`domain.ZPAExportSources`) reads through the same domain

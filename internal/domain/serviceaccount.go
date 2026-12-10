@@ -26,10 +26,18 @@ import (
 // mints its tokens and revokes them — the account itself can do none of that, because a token
 // that could mint its successor would never expire.
 
-// ServiceAccountTokenDays is how long a service account's token lives unless the administrator
-// says fewer: a year, the longest any token lives. Another system cannot be asked to sign in
-// again, so the renewal is a date somebody puts in a calendar; once a year is a date people keep.
-const ServiceAccountTokenDays = MaxTokenDays
+// NoExpiry is the expiry of a token that does not expire: a service account's, unless the
+// administrator gives it an end (decided 2026-12-10 — another system cannot be asked to sign in
+// again, and a yearly renewal is a date nobody keeps). A date rather than NULL because expires_at
+// and PersonalAccessToken.expiresAt have always been non-null; the year 9999 is "never" to every
+// comparison in the code, and the GUI and the nightly report say "unbefristet". Midnight UTC
+// rather than the last second of the year: the API renders times in Europe/Berlin, and 23:59:59Z
+// became "10000-01-01T00:59:59+01:00", which no RFC 3339 parser reads. Such a token ends
+// by revocation or by switching the account off, and the report lists it every night.
+var NoExpiry = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
+// NeverExpires reports whether an expiry is NoExpiry (or later).
+func NeverExpires(expiresAt time.Time) bool { return expiresAt.Year() >= NoExpiry.Year() }
 
 // ServiceAccountScope is the one scope a service account's token carries.
 var ServiceAccountScope = policy.Scope{Area: policy.ScopeAreaExport, Verb: policy.ScopeVerbRead}
@@ -148,8 +156,8 @@ func (s *ServiceAccountService) SetActive(ctx context.Context, actor principal.A
 	return *account, nil
 }
 
-// CreateToken mints a token for an account: EXPORT:READ, never full reach, a year unless the
-// administrator says fewer days. The secret is in the result and nowhere else.
+// CreateToken mints a token for an account: EXPORT:READ, never full reach, and no expiry unless
+// the administrator gives it a number of days. The secret is in the result and nowhere else.
 func (s *ServiceAccountService) CreateToken(ctx context.Context, actor principal.Actor,
 	accountID uuid.UUID, description string, expiresInDays *int) (CreatedToken, error) {
 	if err := administer(actor); err != nil {
@@ -164,12 +172,13 @@ func (s *ServiceAccountService) CreateToken(ctx context.Context, actor principal
 		return CreatedToken{}, ErrDescriptionTooLong
 	}
 
-	days := ServiceAccountTokenDays
+	expiresAt := NoExpiry
 	if expiresInDays != nil {
-		days = *expiresInDays
-	}
-	if days < MinTokenDays || days > MaxTokenDays {
-		return CreatedToken{}, ErrLifetimeOutOfRange
+		days := *expiresInDays
+		if days < MinTokenDays || days > MaxTokenDays {
+			return CreatedToken{}, ErrLifetimeOutOfRange
+		}
+		expiresAt = s.now().AddDate(0, 0, days)
 	}
 
 	account, err := s.accounts.ServiceAccountByID(ctx, accountID)
@@ -185,7 +194,7 @@ func (s *ServiceAccountService) CreateToken(ctx context.Context, actor principal
 		return CreatedToken{}, fmt.Errorf("cannot generate a token: %w", err)
 	}
 	record, err := s.tokens.CreateToken(ctx, minted.ID, account.ID, minted.SecretHash, description,
-		[]string{ServiceAccountScope.String()}, false, s.now().AddDate(0, 0, days))
+		[]string{ServiceAccountScope.String()}, false, expiresAt)
 	if err != nil {
 		return CreatedToken{}, fmt.Errorf("cannot store the token: %w", err)
 	}

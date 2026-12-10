@@ -1413,7 +1413,7 @@ type PersonalAccessToken struct {
 	FullReach bool      `json:"fullReach"`
 	CreatedAt time.Time `json:"createdAt"`
 	// When this token stops working. A person's token always has one: 90 days by default, 365 at
-	// most. A service account's token may have none, which reads `9999-12-31T23:59:59Z` — see
+	// most. A service account's token may have none, which reads as 31 December 9999 — see
 	// `createServiceAccountToken`.
 	ExpiresAt time.Time `json:"expiresAt"`
 	// Roughly when the token was last used, or `null` if it never was.

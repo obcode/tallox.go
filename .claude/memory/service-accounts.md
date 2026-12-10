@@ -30,8 +30,13 @@ Person“, die ohne Code gegangen wäre, aber an einer Person hing und alle 180 
 - **Inhalt = was jedes Konto liest.** Bedarf immer, Zuteilungen erst nach `publishAssignments`,
   Bestätigungen nur mit voller Reichweite (für das technische Konto also nie), Wünsche nie. Das
   passt zur Bereitschaftsregel (`ready` = Review fertig ∧ veröffentlicht).
-- **Token-Laufzeit:** Standard 365 Tage, höchstens 365 wie jedes Token — „lange gültig“ heißt hier
-  einmal im Jahr erneuern. Kein unbefristetes Token.
+- **Token-Laufzeit: unbefristet** (Olli, 2026-12-10, nach der ersten Fassung mit 365 Tagen).
+  `domain.NoExpiry` = 9999-12-31 00:00 UTC statt NULL, weil `expires_at` und `expiresAt` nie
+  null sein durften — ein echtes „kein Ablauf“ wäre ein API-Bruch gewesen. **Nicht 23:59:59Z:** die
+  API rendert in Europe/Berlin, daraus wurde „10000-01-01T00:59:59+01:00“, das kein Client parst
+  (die Bootstrap-Tests haben es gefunden). Wahlweise 1–365 Tage. Ende nur durch Widerruf oder
+  Abschalten; Nachtbericht „unbefristet“. Personen-Tokens: Trigger
+  `person_token_has_an_end` hält die 365 Tage zusätzlich in der Datenbank.
 - **Verwaltung `@interactiveOnly`, ADMIN** (`policy.MayAdministerPeople`): ein Konto, das sich
   per Token selbst Tokens ausstellen könnte, liefe nie ab. Abschalten (`setServiceAccountActive`)
   stoppt alle Tokens auf einmal.

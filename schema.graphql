@@ -3864,7 +3864,7 @@ type Mutation {
 
   The token carries `EXPORT: READ` and nothing else, and never full reach. **It does not expire**
   unless `expiresInDays` gives it an end (`TOKEN_LIFETIME_OUT_OF_RANGE` outside 1–365): another
-  system cannot be asked to sign in again. Such a token's `expiresAt` reads `9999-12-31T23:59:59Z`
+  system cannot be asked to sign in again. Such a token's `expiresAt` is a moment on 31 December 9999
   — "never", in a field that has always been non-null. It is listed in the nightly access report
   for as long as it works, and ends by revocation or by switching the account off.
 
@@ -4571,7 +4571,7 @@ type PersonalAccessToken {
   createdAt: Time!
   """
   When this token stops working. A person's token always has one: 90 days by default, 365 at
-  most. A service account's token may have none, which reads `9999-12-31T23:59:59Z` — see
+  most. A service account's token may have none, which reads as 31 December 9999 — see
   `createServiceAccountToken`.
   """
   expiresAt: Time!

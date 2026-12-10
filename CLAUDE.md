@@ -173,7 +173,8 @@ Schema-driven via a `@scope(area:, verb:)` directive, evaluated in `AroundOperat
 (`graph.EnforceScopes`, decided by `policy.ScopesAllow`). A root field without `@scope` is
 treated as `ADMIN:WRITE` (fail-closed) **and fails `TestEveryRootFieldDeclaresAScope`**.
 
-Areas are `PUBLIC`, `PROFILE`, `TOKENS`, `ADMIN`; verbs `READ` and `WRITE`. New areas arrive
+Areas are `PUBLIC`, `PROFILE`, `PLANNING`, `WISHES`, `EXPORT`, `TOKENS`, `ADMIN`; verbs `READ`
+and `WRITE`. New areas arrive
 with the fields that need them, not in advance — an area with no field behind it is a promise
 in an enum that colleagues can read via introspection.
 
@@ -220,8 +221,8 @@ full-reach token; `policy.MayActWithFullReach` is the rule.
   questions about rows, and a caller gets the mutation exactly when it may read the rows. A plain
   token gets neither; never open such a mutation to a plain token on its own.
 - **`@interactiveOnly`** (code `INTERACTIVE_ONLY`) is left on token management, person and role
-  administration (including admitting teachers), the access log, and sending and previewing
-  announcements (2026-11-10) — nothing else.
+  administration (including admitting teachers), the access log, sending and previewing
+  announcements (2026-11-10), and the service accounts (2026-12-10) — nothing else.
   `graph.TestOnlyAccessStaysInteractiveOnly` pins that list in both directions.
 
 Both are real gqlgen field directives, so *generated* code calls them and no resolver can forget
@@ -259,6 +260,33 @@ handler, server read/write/idle timeouts, and `statement_timeout`/
 
 Belt and braces: keep personnel data in its own root fields rather than hanging it off
 `Person`, so there is no traversal path in the first place.
+
+### Service accounts: another system with a token
+
+Since 2026-12-10 a **service account** is another system that fetches exports — the ZPA's
+timetabling, taking a semester's plan over through `zpaExport`. It is a `person` row with
+`service_account` set (the access log and token ownership reference `person`), and everything that
+keeps it from being a person is enforced in more than one layer:
+
+- **Address under `.invalid`** (`<id>@service.invalid`), tied to the flag by a CHECK both ways; the
+  browser door refuses the row anyway (`ErrUnknownUser`), also for a hand-written `X-Remote-User`.
+- **No roles, memberships or assignments** — triggers refuse the rows; the token door builds the
+  actor without roles, scopes of its own or full reach (`principal.Actor.ServiceAccount`).
+- **Reaches `EXPORT:READ` and `PUBLIC`, nothing else** — `policy.ScopesAllow` says so whatever the
+  token carries, and a trigger keeps any other token row from being stored for the account.
+- **Left out of every list of people**: `ListPeople`, `PersonByID` (so the people administration
+  cannot change one), `AnnouncementRecipients`, `AssignablePersonExists`.
+- **Administered by ADMIN in a browser only** (`serviceAccounts`, `createServiceAccount`,
+  `setServiceAccountActive`, `createServiceAccountToken`, `revokeServiceAccountToken`, all
+  `@interactiveOnly`). A token lives a year by default (`domain.ServiceAccountTokenDays`), at most
+  365 days like every token, and the nightly report lists it (TECHNISCHE KONTEN, not notable on
+  its own).
+
+What the export then contains is what **any account** reads: the demand, and the assignments once
+the semester's are published. The export (`domain.ZPAExportSources`) reads through the same domain
+services as the GraphQL fields under the caller's own actor; it decides nothing about visibility
+itself. Its document format (`tallox-zpa-export`, version 1) is the contract with the ZPA — it is
+returned as the `JSON` scalar, the file as it is. Background in `.claude/memory/service-accounts.md`.
 
 ## Policy: the rule that carries the project
 

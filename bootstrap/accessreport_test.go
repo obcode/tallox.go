@@ -217,3 +217,26 @@ func TestTheNightlyReportCountsMail(t *testing.T) {
 		t.Errorf("last line = %q, want the marker", got)
 	}
 }
+
+// A service account's token is listed every night with its account, its end and its use — and is
+// not on its own a reason to send the mail: it lives a year and reads only the export.
+func TestTheNightlyReportListsServiceAccountTokens(t *testing.T) {
+	t.Parallel()
+
+	report := reportWith(nil, nil)
+	report.Summary.ServiceAccountTokens = []domain.ServiceAccountToken{{
+		Account: "ZPA Stundenplanung", Active: true, TokenID: "BBBBBBBBBBBBBBBB",
+		Description: "Betrieb", ExpiresAt: time.Date(2027, 12, 10, 9, 0, 0, 0, time.Local),
+		Operations: 4,
+	}}
+
+	var out strings.Builder
+	bootstrap.PrintAccessReportForTest(&out, report, 24*time.Hour)
+	text := out.String()
+	for _, want := range []string{"TECHNISCHE KONTEN", "ZPA Stundenplanung", "BBBBBBBBBBBBBBBB",
+		"bis 2027-12-10", "4 Zugriffe", "Betrieb", "Berichtenswert: nein"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the report does not mention %q:\n%s", want, text)
+		}
+	}
+}

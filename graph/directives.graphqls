@@ -227,6 +227,18 @@ enum ScopeArea {
   WISHES
 
   """
+  Handing the plan of a semester over to another system: one field that returns the whole
+  semester in a fixed document format.
+
+  The only area a service account's token reaches (besides `PUBLIC`) — see `ServiceAccount`. An
+  ordinary token reaches it too, unless its scopes leave it out; what the document contains is
+  decided by the same visibility rules as the course instances and assignments of `PLANNING`.
+
+  Fields: `zpaExport`.
+  """
+  EXPORT
+
+  """
   Personal Access Token management. Not reachable through a token at all — those fields are
   `@interactiveOnly`, so that a leaked token cannot mint its successors.
 
@@ -255,7 +267,9 @@ enum ScopeArea {
   `setTeacherAdmitted`, `zpaSyncRuns`, `zpaSyncRun`, `zpaChanges`, `zpaCatalogueProjections`,
   `syncZpaNow`, `projectZpaCatalogue`, `accessLog`, `accessSummary`,
   `createSubjectGroup`, `renameSubjectGroup`, `setSubjectGroupActive`,
-  `setSubjectGroupMembers`, `setSubjectGroupLeads`.
+  `setSubjectGroupMembers`, `setSubjectGroupLeads`,
+  `serviceAccounts`, `createServiceAccount`, `setServiceAccountActive`,
+  `createServiceAccountToken`, `revokeServiceAccountToken`.
   """
   ADMIN
 }

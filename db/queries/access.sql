@@ -204,3 +204,26 @@ WITH deleted AS (
     DELETE FROM access_log WHERE at < sqlc.arg('cutoff')::timestamptz RETURNING 1
 )
 SELECT count(*)::bigint AS deleted FROM deleted;
+
+-- name: AccessServiceAccountTokens :many
+-- Tokens of service accounts still valid at the end of the window, with what each did inside it.
+-- Listed every night like the observer grants and, like them, not notable on their own: such a
+-- token lives a year and reads only the export, and a nightly mail for a year would teach people
+-- to skip the report. The night one is minted is notable anyway — it is a mutation.
+SELECT p.name AS account,
+       p.active,
+       t.token_id,
+       t.description,
+       t.expires_at,
+       t.last_used_at,
+       count(a.id)::bigint AS operations
+FROM personal_access_token t
+JOIN person p ON p.id = t.owner_id AND p.service_account
+LEFT JOIN access_log a
+    ON a.token_id = t.token_id
+   AND a.at >= sqlc.arg('from')::timestamptz
+   AND a.at < sqlc.arg('until')::timestamptz
+WHERE t.revoked_at IS NULL
+  AND t.expires_at > sqlc.arg('until')::timestamptz
+GROUP BY p.name, p.active, t.token_id
+ORDER BY p.name, t.created_at DESC;

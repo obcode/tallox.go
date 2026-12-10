@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/obcode/tallox.go/internal/auth"
 	"github.com/obcode/tallox.go/internal/policy"
 	"github.com/obcode/tallox.go/internal/principal"
@@ -632,4 +634,44 @@ func serve(h http.Handler, r *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
 	return rec
+}
+
+// TestAServiceAccountsTokenCarriesNothingOfItsRow: whatever the row says — roles, scopes it
+// should not have, full reach — the token door builds an actor that is a service account and
+// nothing else. The database refuses those rows anyway; this holds if it ever did not.
+func TestAServiceAccountsTokenCarriesNothingOfItsRow(t *testing.T) {
+	t.Parallel()
+
+	owner := person(testdata.Vier, policy.RoleDeansOffice, policy.RoleAdmin)
+	owner.ServiceAccount = true
+	owner.SubjectGroups = []uuid.UUID{uuid.New()}
+	tok := tokenFor(t, testdata.Vier, owner)
+	tok.FullReach = true
+	tokens := fakeTokens{tokens: map[string]*auth.Token{testdata.Vier.TokenID: tok}}
+
+	a := auth.NewTokenAuthenticator(auth.Config{Mode: auth.ModeProxy, Tokens: tokens})
+	t.Cleanup(a.Wait)
+	got, err := a.Authenticate(t.Context(), request("Authorization", "Bearer "+testdata.Vier.Token))
+	if err != nil {
+		t.Fatalf("authentication failed: %v", err)
+	}
+	if !got.ServiceAccount || len(got.Roles) != 0 || len(got.RoleScopes) != 0 ||
+		len(got.SubjectGroups) != 0 || got.FullReach || got.ActsWithFullReach() {
+		t.Errorf("a service account's actor carries more than it is: %+v", got)
+	}
+}
+
+// TestTheBrowserDoorRefusesAServiceAccount: nobody signs in as one, not even by naming its
+// address in the header.
+func TestTheBrowserDoorRefusesAServiceAccount(t *testing.T) {
+	t.Parallel()
+
+	owner := person(testdata.Vier, policy.RoleLecturer)
+	owner.ServiceAccount = true
+	a := auth.NewProxyAuthenticator(auth.Config{Mode: auth.ModeProxy,
+		Users: fakeUsers{people: map[string]*auth.Person{testdata.Vier.Mail: owner}}})
+	_, err := a.Authenticate(t.Context(), request(auth.HeaderRemoteUser, testdata.Vier.Mail))
+	if !errors.Is(err, auth.ErrUnknownUser) {
+		t.Errorf("err = %v, want ErrUnknownUser", err)
+	}
 }

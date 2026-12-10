@@ -77,6 +77,11 @@ type Querier interface {
 	// it to themselves. Listed every night for as long as it holds, not only on the night it was made,
 	// because "somebody can read every wish right now" is the standing fact worth reading.
 	AccessSelfGrants(ctx context.Context, until time.Time) ([]AccessSelfGrantsRow, error)
+	// Tokens of service accounts still valid at the end of the window, with what each did inside it.
+	// Listed every night like the observer grants and, like them, not notable on their own: such a
+	// token lives a year and reads only the export, and a nightly mail for a year would teach people
+	// to skip the report. The night one is minted is notable anyway — it is a mutation.
+	AccessServiceAccountTokens(ctx context.Context, arg AccessServiceAccountTokensParams) ([]AccessServiceAccountTokensRow, error)
 	AddAnnouncementRecipients(ctx context.Context, arg AddAnnouncementRecipientsParams) error
 	// Move hours onto or off a part, in numeric rather than in float: what dividing takes off one part
 	// and puts on the other has to add up to the cent, or the instance's figure drifts by a rounding.
@@ -215,6 +220,9 @@ type Querier interface {
 	// this system, so an inactive row must not become the answer to "who holds this next semester".
 	// It is asked on the way in only — an assignment already on the books survives its holder being
 	// deactivated, which is what the RESTRICT on this column is for.
+	//
+	// A service account is never assignable (and a trigger refuses the row besides): answering "no
+	// such account" here keeps the refusal the ordinary one instead of a database error.
 	AssignablePersonExists(ctx context.Context, id uuid.UUID) (bool, error)
 	// Whether this catalogue entry may be given teaching.
 	//
@@ -731,7 +739,13 @@ type Querier interface {
 	// one that hides people from the administration screen.
 	// The id is supplied by the caller rather than defaulted, so that a fixture, a seed and an
 	// import can all say who they are creating before the insert happens.
-	CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error)
+	CreatePerson(ctx context.Context, arg CreatePersonParams) (CreatePersonRow, error)
+	// Service accounts: other systems that fetch exports (migration 20261210100000). A person row
+	// with service_account set, administered here and nowhere else — person.sql's administration
+	// queries leave these rows out.
+	// The address is derived from the id, under .invalid, which is what the CHECK on person asks
+	// of a service account: no identity provider can ever assert it.
+	CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) (CreateServiceAccountRow, error)
 	CreateSubjectGroup(ctx context.Context, arg CreateSubjectGroupParams) (CreateSubjectGroupRow, error)
 	// Personal Access Tokens: the second door.
 	// The secret is generated and hashed by the caller (internal/auth), never here: a secret that
@@ -907,7 +921,7 @@ type Querier interface {
 	// a future ZPA import, must not be renamed back on the next restart by a value somebody typed
 	// into a YAML file once. The DO UPDATE therefore writes a column back to itself — a true
 	// no-op that still produces a row to return, which DO NOTHING does not.
-	EnsurePerson(ctx context.Context, arg EnsurePersonParams) (Person, error)
+	EnsurePerson(ctx context.Context, arg EnsurePersonParams) (EnsurePersonRow, error)
 	// Semesters and the phase each one is in.
 	//
 	// Two of these are compare-and-set rather than plain updates, and that is the theme of the
@@ -1140,6 +1154,7 @@ type Querier interface {
 	//
 	// Ordered by code, which is how the faculty says them and how a picker should show them.
 	ListProgrammes(ctx context.Context, includeUnplanned bool) ([]ListProgrammesRow, error)
+	ListServiceAccounts(ctx context.Context) ([]ListServiceAccountsRow, error)
 	// Every version of every programme's regulations, newest first within a programme.
 	//
 	// Loaded whole rather than per programme: 29 rows, and every screen that shows one programme's
@@ -1403,6 +1418,9 @@ type Querier interface {
 	// Joined to the teacher list like ListPeople, so that one person and the list agree about the
 	// name a list is sorted by. Not so for PersonByMail above: that one authenticates every request
 	// on the browser door, and a join it has no use for does not belong on that path.
+	// A service account is not a person to administer here: renaming it, granting it a role or
+	// switching it off goes through service_account.sql, so that none of those paths has to
+	// remember what such an account may not be given.
 	PersonByID(ctx context.Context, id uuid.UUID) (PersonByIDRow, error)
 	// The authentication query of the browser door. mail is citext, so the comparison is
 	// case-insensitive without a lower() that would defeat the unique index.
@@ -1683,6 +1701,10 @@ type Querier interface {
 	// DemandCompletionsOfSemester, and public for the same reason.
 	ReviewCompletionsOfSemester(ctx context.Context, semester string) ([]ReviewCompletionsOfSemesterRow, error)
 	RevokeRole(ctx context.Context, arg RevokeRoleParams) error
+	// Like RevokeTokenOfOwner, with the ownership condition replaced by "belongs to a service
+	// account": an administrator revokes those, and a person's token stays its owner's to revoke —
+	// the same empty result for a token that is not there and one that is a person's.
+	RevokeServiceAccountToken(ctx context.Context, tokenID string) (RevokeServiceAccountTokenRow, error)
 	// Revokes a token, but only the caller's own.
 	//
 	// Ownership is in the WHERE clause rather than in a read-then-write in Go, which collapses
@@ -1738,6 +1760,7 @@ type Querier interface {
 	//
 	// No confidentiality question: the demand is explicitly not confidential, unlike the wish.
 	SeparatelyPlannedInstancesFor(ctx context.Context, instanceIds []uuid.UUID) ([]SeparatelyPlannedInstancesForRow, error)
+	ServiceAccountByID(ctx context.Context, id uuid.UUID) (ServiceAccountByIDRow, error)
 	// State or change a figure. The semester row exists by the time this runs: the store ensures it
 	// in the same transaction, because stating a figure is a decision about the semester.
 	//
@@ -1785,6 +1808,7 @@ type Querier interface {
 	// records who made it. Clearing it (NULL) withdraws the request; the confirmations already given
 	// stay, because they are statements the colleagues made.
 	SetSemesterAssignmentConfirmationDue(ctx context.Context, arg SetSemesterAssignmentConfirmationDueParams) (Semester, error)
+	SetServiceAccountActive(ctx context.Context, arg SetServiceAccountActiveParams) (SetServiceAccountActiveRow, error)
 	// Retiring, and the way back. There is no delete: a group that was split still has to render in
 	// the planning it was part of, and its module assignments are weeks of somebody's judgement.
 	//
@@ -1908,6 +1932,11 @@ type Querier interface {
 	// The subject group of a teacher row's module, for the guard on removing it. No row for an id that
 	// is not a teacher row.
 	TeacherCompetenceContext(ctx context.Context, id uuid.UUID) (TeacherCompetenceContextRow, error)
+	// Every teacher the examination office lists, with its id, for the export (zpaExport): keyed by
+	// the teacher row for an assignment to somebody without an account, and by the address for one
+	// to an account — an assignment names the account where there is one. Retired ones included,
+	// because an assignment may still name them.
+	TeacherZPARefs(ctx context.Context) ([]TeacherZPARefsRow, error)
 	// A handful of teachers by id, for attaching them to the modules they are responsible for.
 	// COALESCE, and it is not cosmetic: three of the 257 carry no address, sqlc cannot know that a
 	// cast is nullable, and scanning NULL into a string fails at runtime rather than at build time.

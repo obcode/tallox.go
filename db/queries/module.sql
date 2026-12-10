@@ -207,7 +207,10 @@ SELECT t.id, COALESCE(t.mail::text, '')::text AS mail, t.full_name, t.short_name
        t.is_professor, t.is_lecturer_on_contract, t.is_honorary_professor, t.is_staff,
        t.active, t.faculty, t.last_semester,
        (p.id IS NOT NULL)::boolean AS is_user,
-       (t.source = 'LOCAL')::boolean AS entered_by_hand
+       (t.source = 'LOCAL')::boolean AS entered_by_hand,
+       -- The examination office's id, empty for somebody entered by hand. Text, because it is
+       -- an identifier and not a number to calculate with.
+       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id
 FROM teacher t
 LEFT JOIN person p ON p.mail = t.mail AND p.active
 WHERE t.retired_at IS NULL
@@ -227,7 +230,10 @@ SELECT t.id, COALESCE(t.mail::text, '')::text AS mail, t.full_name, t.short_name
        t.is_professor, t.is_lecturer_on_contract, t.is_honorary_professor, t.is_staff,
        t.active, t.faculty, t.last_semester,
        (p.id IS NOT NULL)::boolean AS is_user,
-       (t.source = 'LOCAL')::boolean AS entered_by_hand
+       (t.source = 'LOCAL')::boolean AS entered_by_hand,
+       -- The examination office's id, empty for somebody entered by hand. Text, because it is
+       -- an identifier and not a number to calculate with.
+       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id
 FROM teacher t
 LEFT JOIN person p ON p.mail = t.mail AND p.active
 WHERE t.id = ANY (sqlc.arg(ids)::uuid[]);
@@ -415,3 +421,12 @@ WHERE id = sqlc.arg(id)::uuid;
 -- writes this column.
 UPDATE module SET semester_span = sqlc.arg(semester_span)::smallint, updated_at = now()
 WHERE id = sqlc.arg(id)::uuid;
+
+-- name: TeacherZPARefs :many
+-- Every teacher the examination office lists, with its id, for the export (zpaExport): keyed by
+-- the teacher row for an assignment to somebody without an account, and by the address for one
+-- to an account — an assignment names the account where there is one. Retired ones included,
+-- because an assignment may still name them.
+SELECT t.id, COALESCE(t.mail::text, '')::text AS mail, t.zpa_teacher_ref::text AS zpa_id
+FROM teacher t
+WHERE t.zpa_teacher_ref IS NOT NULL;

@@ -223,7 +223,10 @@ SELECT
     -- The subject groups this person is a member of (not the ones they lead — those are role
     -- scopes). Read by one rule only: the wishes a lead has shown to their group.
     ARRAY(SELECT psg.subject_group_id FROM person_subject_group psg
-          WHERE psg.person_id = t.owner_id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups
+          WHERE psg.person_id = t.owner_id ORDER BY psg.subject_group_id)::uuid[] AS subject_groups,
+    -- A service account's token is confined to the export (policy.ScopesAllow) and judged
+    -- without roles, whatever rows exist.
+    p.service_account
 FROM personal_access_token t
 JOIN person p ON p.id = t.owner_id
 LEFT JOIN person_role pr
@@ -234,19 +237,20 @@ GROUP BY t.token_id, p.id
 `
 
 type TokenByIDRow struct {
-	TokenID       string
-	OwnerID       uuid.UUID
-	SecretHash    []byte
-	Scopes        []string
-	FullReach     bool
-	ExpiresAt     time.Time
-	RevokedAt     pgtype.Timestamptz
-	Mail          string
-	Name          string
-	Active        bool
-	Roles         []string
-	RoleScopes    []byte
-	SubjectGroups []uuid.UUID
+	TokenID        string
+	OwnerID        uuid.UUID
+	SecretHash     []byte
+	Scopes         []string
+	FullReach      bool
+	ExpiresAt      time.Time
+	RevokedAt      pgtype.Timestamptz
+	Mail           string
+	Name           string
+	Active         bool
+	Roles          []string
+	RoleScopes     []byte
+	SubjectGroups  []uuid.UUID
+	ServiceAccount bool
 }
 
 // The authentication query of the token door, in one round trip: the token, its owner and the
@@ -285,6 +289,7 @@ func (q *Queries) TokenByID(ctx context.Context, tokenID string) (TokenByIDRow, 
 		&i.Roles,
 		&i.RoleScopes,
 		&i.SubjectGroups,
+		&i.ServiceAccount,
 	)
 	return i, err
 }

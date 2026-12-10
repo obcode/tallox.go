@@ -91,6 +91,9 @@ type Options struct {
 	// Tokens is token management. Nil is legitimate for the tests that never reach a token
 	// field; a request that does reach one then fails loudly rather than answering wrongly.
 	Tokens *domain.TokenService
+	// Services is the administration of service accounts — other systems that fetch exports.
+	// Nil like Tokens.
+	Services *domain.ServiceAccountService
 	// People is user administration. Nil like Tokens: legitimate for a test that never
 	// reaches one of its fields.
 	People *domain.PeopleService
@@ -349,6 +352,7 @@ func Serve(build buildinfo.Info) {
 
 	directory := store.NewDirectory(pool)
 	tokens := domain.NewTokenService(store.NewTokens(pool), nil)
+	services := domain.NewServiceAccountService(store.NewTokens(pool), store.NewTokens(pool), nil)
 	people := domain.NewPeopleService(store.NewPeople(pool), nil)
 	planning := domain.NewSemesterService(store.NewSemesters(pool), nil)
 
@@ -400,6 +404,7 @@ func Serve(build buildinfo.Info) {
 				DevUser: cfg.Auth.DevUser,
 			},
 			Tokens:        tokens,
+			Services:      services,
 			People:        people,
 			Planning:      planning,
 			Import:        imports,
@@ -696,6 +701,7 @@ func graphqlHandler(opts Options) http.Handler {
 		Resolvers: &graph.Resolver{
 			Build:         opts.Build,
 			Tokens:        opts.Tokens,
+			Services:      opts.Services,
 			People:        opts.People,
 			Planning:      opts.Planning,
 			Import:        opts.Import,

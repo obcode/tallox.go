@@ -91,6 +91,10 @@ type Teacher struct {
 	// EnteredByHand is a row the faculty entered because the ZPA does not list the person yet.
 	// The import takes it over once the ZPA lists the same address.
 	EnteredByHand bool
+	// ZPAID is the examination office's own id for this person, empty for one entered by hand.
+	// An identifier, kept as text; what the ZPA's timetabling keys on first when it takes a plan
+	// over (zpaExport), with the address as the fallback.
+	ZPAID string
 }
 
 // TeacherFilter narrows the list of people who teach.

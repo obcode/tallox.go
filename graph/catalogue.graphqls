@@ -186,6 +186,14 @@ type Teacher {
   and flags with the examination office's.
   """
   enteredByHand: Boolean!
+  """
+  The examination office's own id for this person, or `null` for somebody entered by hand that
+  the ZPA does not list yet.
+
+  The key the ZPA's timetabling prefers when it takes a plan over; the mail address is the
+  fallback. Not a Tallox id — key on `id` here.
+  """
+  zpaId: String
 }
 
 """

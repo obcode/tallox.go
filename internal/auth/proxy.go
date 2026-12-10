@@ -118,6 +118,13 @@ func (a *ProxyAuthenticator) Authenticate(ctx context.Context, r *http.Request) 
 		// page, because the fix is an import and not a login.
 		return principal.Anonymous, fmt.Errorf("%w: %s", ErrUnknownUser, mail)
 	}
+	if person.ServiceAccount {
+		// Another system's row. No identity provider asserts its .invalid address, but a hand-
+		// written X-Remote-User in dev mode would, and a service account is nobody to sign in
+		// as. To the caller it is an account that does not exist, which is the truth for a
+		// browser.
+		return principal.Anonymous, fmt.Errorf("%w: %s is a service account", ErrUnknownUser, mail)
+	}
 	if !person.Active {
 		return principal.Anonymous, fmt.Errorf("%w: %s", ErrInactiveUser, mail)
 	}

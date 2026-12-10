@@ -89,7 +89,7 @@ func (q *Queries) AdoptCiEOffers(ctx context.Context, arg AdoptCiEOffersParams) 
 }
 
 const assignablePersonExists = `-- name: AssignablePersonExists :one
-SELECT EXISTS (SELECT 1 FROM person WHERE id = $1::uuid AND active)
+SELECT EXISTS (SELECT 1 FROM person WHERE id = $1::uuid AND active AND NOT service_account)
 `
 
 // Whether this account may be given teaching.
@@ -98,6 +98,9 @@ SELECT EXISTS (SELECT 1 FROM person WHERE id = $1::uuid AND active)
 // this system, so an inactive row must not become the answer to "who holds this next semester".
 // It is asked on the way in only — an assignment already on the books survives its holder being
 // deactivated, which is what the RESTRICT on this column is for.
+//
+// A service account is never assignable (and a trigger refuses the row besides): answering "no
+// such account" here keeps the refusal the ordinary one instead of a database error.
 func (q *Queries) AssignablePersonExists(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, assignablePersonExists, id)
 	var exists bool

@@ -184,6 +184,22 @@ func (a *Access) Summary(ctx context.Context, from, until time.Time) (domain.Acc
 		})
 	}
 
+	services, err := a.q.AccessServiceAccountTokens(ctx, AccessServiceAccountTokensParams{From: from, Until: until})
+	if err != nil {
+		return domain.AccessSummary{}, fmt.Errorf("cannot read the service account tokens: %w", err)
+	}
+	for _, row := range services {
+		summary.ServiceAccountTokens = append(summary.ServiceAccountTokens, domain.ServiceAccountToken{
+			Account:     row.Account,
+			Active:      row.Active,
+			TokenID:     row.TokenID,
+			Description: row.Description,
+			ExpiresAt:   row.ExpiresAt,
+			LastUsedAt:  nullableTime(row.LastUsedAt),
+			Operations:  row.Operations,
+		})
+	}
+
 	return summary, nil
 }
 

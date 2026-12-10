@@ -60,6 +60,12 @@ const (
 	// bounds the rows.
 	ScopeAreaWishes ScopeArea = "WISHES"
 
+	// ScopeAreaExport is handing a semester's plan to another system as one document
+	// (zpaExport). Its own area because it is the one thing a service account's token may
+	// reach: see ScopesAllow, which confines a service account to EXPORT and PUBLIC whatever
+	// its token carries. What the document holds is still decided by the visibility rules.
+	ScopeAreaExport ScopeArea = "EXPORT"
+
 	// ScopeAreaTokens is Personal Access Token management.
 	//
 	// A token can never actually reach it — those fields are @interactiveOnly, precisely so
@@ -84,6 +90,7 @@ func AllScopeAreas() []ScopeArea {
 		ScopeAreaProfile,
 		ScopeAreaPlanning,
 		ScopeAreaWishes,
+		ScopeAreaExport,
 		ScopeAreaTokens,
 		ScopeAreaAdmin,
 	}
@@ -223,6 +230,16 @@ func ScopesAllow(a principal.Actor, want Scope) bool {
 	if a.Kind != principal.KindToken {
 		return true
 	}
+
+	// A service account reaches the export and the build stamp, whatever its token row says.
+	// Not a consequence of the scopes it carries — the database insists on EXPORT:READ, but an
+	// empty list would otherwise mean "unrestricted", and a service account's reach must not
+	// hang on a row being right. This is the Kind term of the invariant written into the scope
+	// check, because the scope check is what runs before any resolver for every root field.
+	if a.ServiceAccount {
+		return want.Area == ScopeAreaPublic || want == (Scope{Area: ScopeAreaExport, Verb: ScopeVerbRead})
+	}
+
 	if len(a.Scopes) == 0 {
 		return true
 	}

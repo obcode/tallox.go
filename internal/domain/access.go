@@ -227,6 +227,22 @@ type AccessSummary struct {
 	// with what each did in the window. They read what their owner reads in a browser, so their
 	// existence is reported every night while they hold.
 	FullReachTokens []FullReachToken
+	// ServiceAccountTokens are the valid tokens of service accounts — other systems fetching
+	// exports — with what each did in the window. Listed every night, not notable on their own,
+	// for the reason ObserverGrants are not: they live a year and read only the export.
+	ServiceAccountTokens []ServiceAccountToken
+}
+
+// ServiceAccountToken is one valid token of a service account.
+type ServiceAccountToken struct {
+	Account     string
+	Active      bool
+	TokenID     string
+	Description string
+	ExpiresAt   time.Time
+	// LastUsedAt is the zero time for a token never used.
+	LastUsedAt time.Time
+	Operations int64
 }
 
 // FullReachToken is one valid token with full reach. No description: that is the owner's words,

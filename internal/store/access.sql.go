@@ -520,6 +520,73 @@ func (q *Queries) AccessSelfGrants(ctx context.Context, until time.Time) ([]Acce
 	return items, nil
 }
 
+const accessServiceAccountTokens = `-- name: AccessServiceAccountTokens :many
+SELECT p.name AS account,
+       p.active,
+       t.token_id,
+       t.description,
+       t.expires_at,
+       t.last_used_at,
+       count(a.id)::bigint AS operations
+FROM personal_access_token t
+JOIN person p ON p.id = t.owner_id AND p.service_account
+LEFT JOIN access_log a
+    ON a.token_id = t.token_id
+   AND a.at >= $1::timestamptz
+   AND a.at < $2::timestamptz
+WHERE t.revoked_at IS NULL
+  AND t.expires_at > $2::timestamptz
+GROUP BY p.name, p.active, t.token_id
+ORDER BY p.name, t.created_at DESC
+`
+
+type AccessServiceAccountTokensParams struct {
+	From  time.Time
+	Until time.Time
+}
+
+type AccessServiceAccountTokensRow struct {
+	Account     string
+	Active      bool
+	TokenID     string
+	Description string
+	ExpiresAt   time.Time
+	LastUsedAt  pgtype.Timestamptz
+	Operations  int64
+}
+
+// Tokens of service accounts still valid at the end of the window, with what each did inside it.
+// Listed every night like the observer grants and, like them, not notable on their own: such a
+// token lives a year and reads only the export, and a nightly mail for a year would teach people
+// to skip the report. The night one is minted is notable anyway — it is a mutation.
+func (q *Queries) AccessServiceAccountTokens(ctx context.Context, arg AccessServiceAccountTokensParams) ([]AccessServiceAccountTokensRow, error) {
+	rows, err := q.db.Query(ctx, accessServiceAccountTokens, arg.From, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AccessServiceAccountTokensRow{}
+	for rows.Next() {
+		var i AccessServiceAccountTokensRow
+		if err := rows.Scan(
+			&i.Account,
+			&i.Active,
+			&i.TokenID,
+			&i.Description,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.Operations,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pruneAccessLog = `-- name: PruneAccessLog :one
 WITH deleted AS (
     DELETE FROM access_log WHERE at < $1::timestamptz RETURNING 1

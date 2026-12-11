@@ -229,18 +229,20 @@ WHERE ($1::uuid IS NULL
   AND (NOT $10::boolean OR g.module_id IS NULL)
   AND ($11::uuid IS NULL
        OR g.subject_group_id = $11::uuid)
+  AND ($12::boolean IS NULL
+       OR m.project_based = $12::boolean)
   -- The same two halves as the programme filter, for every programme of one degree: at home in
   -- one, or counting in one of its regulations. A module that counts in a bachelor's and in a
   -- master's matches both, and a programme without a recorded degree matches neither.
-  AND ($12::text IS NULL
+  AND ($13::text IS NULL
        OR EXISTS (SELECT 1 FROM programme hp
-                   WHERE hp.id = m.home_programme_id AND hp.degree = $12::text)
+                   WHERE hp.id = m.home_programme_id AND hp.degree = $13::text)
        OR EXISTS (SELECT 1
                     FROM module_offering o
                     JOIN spo s ON s.id = o.spo_id
                     JOIN programme p ON p.id = s.programme_id
                    WHERE o.module_id = m.id
-                     AND p.degree = $12::text))
+                     AND p.degree = $13::text))
 ORDER BY (m.name = ''), m.name, m.id
 `
 
@@ -256,6 +258,7 @@ type ListModulesParams struct {
 	WithoutComponents   bool
 	WithoutSubjectGroup bool
 	SubjectGroup        uuid.NullUUID
+	ProjectBased        *bool
 	Degree              *string
 }
 
@@ -310,6 +313,7 @@ func (q *Queries) ListModules(ctx context.Context, arg ListModulesParams) ([]Lis
 		arg.WithoutComponents,
 		arg.WithoutSubjectGroup,
 		arg.SubjectGroup,
+		arg.ProjectBased,
 		arg.Degree,
 	)
 	if err != nil {

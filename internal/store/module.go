@@ -236,6 +236,7 @@ func (m *Modules) Modules(ctx context.Context, filter domain.ModuleFilter) ([]do
 		params.Responsible = uuid.NullUUID{UUID: filter.Responsible, Valid: true}
 	}
 	params.Degree = degreeParam(filter.Degree)
+	params.ProjectBased = filter.ProjectBased
 	if filter.SubjectGroup != uuid.Nil {
 		params.SubjectGroup = uuid.NullUUID{UUID: filter.SubjectGroup, Valid: true}
 	}

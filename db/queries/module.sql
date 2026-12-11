@@ -110,6 +110,8 @@ WHERE (sqlc.narg('responsible')::uuid IS NULL
   AND (NOT sqlc.arg('without_subject_group')::boolean OR g.module_id IS NULL)
   AND (sqlc.narg('subject_group')::uuid IS NULL
        OR g.subject_group_id = sqlc.narg('subject_group')::uuid)
+  AND (sqlc.narg('project_based')::boolean IS NULL
+       OR m.project_based = sqlc.narg('project_based')::boolean)
   -- The same two halves as the programme filter, for every programme of one degree: at home in
   -- one, or counting in one of its regulations. A module that counts in a bachelor's and in a
   -- master's matches both, and a programme without a recorded degree matches neither.

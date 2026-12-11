@@ -7356,6 +7356,14 @@ input ModuleFilter {
   matches both. A programme whose ` + "`" + `degree` + "`" + ` is null matches neither.
   """
   degree: Degree
+  """
+  Keep only the modules marked as practice-accompanying courses (PBLV, ` + "`" + `projectBased` + "`" + `) when
+  true, only the unmarked ones when false. Null, the default, keeps both.
+
+  The mark is set once per module by the faculty, so this is the one place to see which modules
+  carry it.
+  """
+  projectBased: Boolean
 }
 
 """

@@ -2436,7 +2436,7 @@ func (ec *executionContext) unmarshalInputModuleFilter(ctx context.Context, obj 
 		asMap["withoutSubjectGroup"] = false
 	}
 
-	fieldsInOrder := [...]string{"programme", "spo", "frequency", "duty", "search", "includeInactive", "responsible", "withoutComponents", "withoutSubjectGroup", "subjectGroup", "degree"}
+	fieldsInOrder := [...]string{"programme", "spo", "frequency", "duty", "search", "includeInactive", "responsible", "withoutComponents", "withoutSubjectGroup", "subjectGroup", "degree", "projectBased"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2520,6 +2520,13 @@ func (ec *executionContext) unmarshalInputModuleFilter(ctx context.Context, obj 
 				return it, err
 			}
 			it.Degree = data
+		case "projectBased":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("projectBased"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ProjectBased = data
 		}
 	}
 	return it, nil

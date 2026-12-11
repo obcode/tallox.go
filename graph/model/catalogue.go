@@ -65,6 +65,8 @@ type Teacher struct {
 	EnteredByHand        bool    `json:"enteredByHand"`
 	// ZpaID is the examination office's id, nil for somebody entered by hand.
 	ZpaID *string `json:"zpaId,omitempty"`
+	// Kind is folded from the flags and the faculty, see domain.Teacher.Kind.
+	Kind domain.TeacherKind `json:"kind"`
 }
 
 // Module is a catalogue entry, on the wire.

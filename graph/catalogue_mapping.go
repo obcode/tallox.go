@@ -130,6 +130,7 @@ func teacherModel(t domain.Teacher) *model.Teacher {
 		Active:               t.Active,
 		IsUser:               t.IsUser,
 		EnteredByHand:        t.EnteredByHand,
+		Kind:                 t.Kind(),
 	}
 	if t.ZPAID != "" {
 		id := t.ZPAID

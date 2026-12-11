@@ -1115,6 +1115,41 @@ func TestATeacherIsNotAUserUntilSomebodyAdmitsThem(t *testing.T) {
 	}
 }
 
+// The kind of a teacher is what the timetabling view colours by. It is folded on the server so
+// that a script reads the same answer as the page, through both doors.
+func TestATeachersKindArrivesThroughBothDoors(t *testing.T) {
+	t.Parallel()
+
+	f := catalogueHandler(t, nil, grants{testdata.Eins, []string{"LECTURER"}})
+
+	graphqltest.EachDoor(t, f.handler, testdata.Eins.Mail, testdata.Eins.Token,
+		func(t *testing.T, c *graphqltest.Client) {
+			var out struct {
+				Teachers []struct {
+					Mail *string
+					Kind string
+				}
+			}
+			c.MustQuery(t, `{ teachers(includeInactive: true) { mail kind } }`, nil, &out)
+
+			kinds := map[string]string{}
+			for _, teacher := range out.Teachers {
+				mail := ""
+				if teacher.Mail != nil {
+					mail = *teacher.Mail
+				}
+				kinds[mail] = teacher.Kind
+			}
+			// A professor whose record names this faculty, and somebody without any flag.
+			if got := kinds["prof.eins@example.org"]; got != "OWN_PROFESSOR" {
+				t.Errorf("a professor of this faculty reads as %q, want OWN_PROFESSOR", got)
+			}
+			if got := kinds[""]; got != "OTHER" {
+				t.Errorf("a teacher without any flag reads as %q, want OTHER", got)
+			}
+		})
+}
+
 // The list of people who teach is not confidential — it is who teaches at the faculty — but it
 // still needs an account, like everything else here.
 func TestTheTeacherListNeedsAnAccount(t *testing.T) {

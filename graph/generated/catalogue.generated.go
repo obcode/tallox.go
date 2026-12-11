@@ -2174,6 +2174,29 @@ func (ec *executionContext) fieldContext_Teacher_zpaId(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Teacher", field, false, false, "String")
 }
 
+func (ec *executionContext) _Teacher_kind(ctx context.Context, field graphql.CollectedField, obj *model.Teacher) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Teacher_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v domain.TeacherKind) graphql.Marshaler {
+			return ec.marshalNTeacherKind2githubᚗcomᚋobcodeᚋtalloxᚗgoᚋinternalᚋdomainᚐTeacherKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Teacher_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Teacher", field, false, false, "TeacherKind")
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -3232,6 +3255,11 @@ func (ec *executionContext) _Teacher(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "kind":
+			out.Values[i] = ec._Teacher_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -3594,6 +3622,21 @@ func (ec *executionContext) marshalNTeacher2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗ
 		return graphql.Null
 	}
 	return ec._Teacher(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNTeacherKind2githubᚗcomᚋobcodeᚋtalloxᚗgoᚋinternalᚋdomainᚐTeacherKind(ctx context.Context, v any) (domain.TeacherKind, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := domain.TeacherKind(tmp)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTeacherKind2githubᚗcomᚋobcodeᚋtalloxᚗgoᚋinternalᚋdomainᚐTeacherKind(ctx context.Context, sel ast.SelectionSet, v domain.TeacherKind) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(string(v))
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "TeacherKind!")
+	}
+	return res
 }
 
 func (ec *executionContext) unmarshalODate2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐDate(ctx context.Context, v any) (*model.Date, error) {

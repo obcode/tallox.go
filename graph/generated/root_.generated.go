@@ -806,6 +806,7 @@ type ComplexityRoot struct {
 		IsProfessor          func(childComplexity int) int
 		IsStaff              func(childComplexity int) int
 		IsUser               func(childComplexity int) int
+		Kind                 func(childComplexity int) int
 		LastSemester         func(childComplexity int) int
 		Mail                 func(childComplexity int) int
 		Name                 func(childComplexity int) int
@@ -5057,6 +5058,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Teacher.IsUser(childComplexity), true
+	case "Teacher.kind":
+		if e.ComplexityRoot.Teacher.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Teacher.Kind(childComplexity), true
 	case "Teacher.lastSemester":
 		if e.ComplexityRoot.Teacher.LastSemester == nil {
 			break
@@ -6821,6 +6828,38 @@ type Teacher {
   fallback. Not a Tallox id — key on ` + "`" + `id` + "`" + ` here.
   """
   zpaId: String
+  """
+  What kind of teacher this is, from the timetabling office's point of view: a professor of this
+  faculty, of another one, a lecturer on contract. Derived from the flags and the faculty above
+  on every read, so an API user gets the same answer the timetabling view shows.
+  """
+  kind: TeacherKind!
+}
+
+"""
+The kind of a teacher, folded from ` + "`" + `isProfessor` + "`" + `, ` + "`" + `isHonoraryProfessor` + "`" + `, ` + "`" + `isLecturerOnContract` + "`" + `
+and ` + "`" + `faculty` + "`" + `.
+
+An honorary professorship outranks a contract, and both outrank a professorship: somebody the
+source flags as professor and as lecturer on contract teaches here on the contract. The same
+reading the big-courses rule takes.
+"""
+enum TeacherKind {
+  "A professor whose record names this faculty."
+  OWN_PROFESSOR
+  "A professor whose record names another faculty."
+  OTHER_FACULTY_PROFESSOR
+  """
+  A professor whose record names no faculty — more than half of the records. Not guessed either
+  way: an interface shows it as unknown.
+  """
+  PROFESSOR_FACULTY_UNKNOWN
+  "An honorary professor."
+  HONORARY_PROFESSOR
+  "A lecturer on contract (Lehrbeauftragte)."
+  LECTURER_ON_CONTRACT
+  "None of the above — staff, or a record without any of the flags."
+  OTHER
 }
 
 """
@@ -13801,6 +13840,8 @@ func (ec *executionContext) childFields_Teacher(ctx context.Context, field graph
 		return ec.fieldContext_Teacher_enteredByHand(ctx, field)
 	case "zpaId":
 		return ec.fieldContext_Teacher_zpaId(ctx, field)
+	case "kind":
+		return ec.fieldContext_Teacher_kind(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Teacher", field.Name)
 }

@@ -105,6 +105,8 @@ models:
     model: github.com/obcode/tallox.go/internal/domain.InstancePartKind
   DutyStatus:
     model: github.com/obcode/tallox.go/internal/domain.DutyStatus
+  TeacherKind:
+    model: github.com/obcode/tallox.go/internal/domain.TeacherKind
   # Bound for the same reason; the third home is the CHECK on course_instance.delivery, compared by
   # store.TestDatabaseAndDomainAgreeOnDeliveries.
   DeliveryFormat:

@@ -1204,6 +1204,12 @@ type ModuleFilter struct {
 	// counting in one of its regulations. A module that counts in a bachelor's and a master's
 	// matches both. A programme whose `degree` is null matches neither.
 	Degree *domain.Degree `json:"degree,omitempty"`
+	// Keep only the modules marked as practice-accompanying courses (PBLV, `projectBased`) when
+	// true, only the unmarked ones when false. Null, the default, keeps both.
+	//
+	// The mark is set once per module by the faculty, so this is the one place to see which modules
+	// carry it.
+	ProjectBased *bool `json:"projectBased,omitempty"`
 }
 
 // A module as a subject group refers to it: enough to recognise, and no more.

@@ -1670,6 +1670,57 @@ func TestTheHomeProgrammesLeadMarksAPBLV(t *testing.T) {
 		})
 }
 
+// The catalogue filters by the PBLV mark, for anybody and through both doors: true keeps the
+// marked modules, false the others, and leaving it out keeps both.
+func TestTheCatalogueFiltersByThePBLVMark(t *testing.T) {
+	t.Parallel()
+
+	f := catalogueHandler(t, nil, grants{testdata.Eins, []string{"LECTURER"}})
+	if _, err := f.schema.Pool.Exec(t.Context(),
+		`UPDATE module SET project_based = true WHERE id = $1`, f.moduleOrdinary); err != nil {
+		t.Fatalf("cannot mark the fixture module: %v", err)
+	}
+
+	const query = `query($f: ModuleFilter) { modules(filter: $f) { id projectBased } }`
+
+	graphqltest.EachDoor(t, f.handler, testdata.Eins.Mail, testdata.Eins.Token,
+		func(t *testing.T, c *graphqltest.Client) {
+			list := func(filter map[string]any) (ids []string, marked int) {
+				t.Helper()
+				var out struct {
+					Modules []struct {
+						ID           string
+						ProjectBased bool
+					}
+				}
+				c.MustQuery(t, query, map[string]any{"f": filter}, &out)
+				for _, m := range out.Modules {
+					ids = append(ids, m.ID)
+					if m.ProjectBased {
+						marked++
+					}
+				}
+				return ids, marked
+			}
+
+			all, _ := list(map[string]any{})
+			only, onlyMarked := list(map[string]any{"projectBased": true})
+			others, othersMarked := list(map[string]any{"projectBased": false})
+
+			if len(only) != 1 || only[0] != f.moduleOrdinary.String() || onlyMarked != 1 {
+				t.Errorf("projectBased: true listed %v, want only the marked module %s",
+					only, f.moduleOrdinary)
+			}
+			if othersMarked != 0 || slices.Contains(others, f.moduleOrdinary.String()) {
+				t.Errorf("projectBased: false listed the marked module")
+			}
+			if len(only)+len(others) != len(all) {
+				t.Errorf("marked %d + unmarked %d is not the %d of the whole catalogue",
+					len(only), len(others), len(all))
+			}
+		})
+}
+
 // A module over two semesters: marked by the people who state the split, through both doors, and
 // from then on proposed and compared per semester. The catalogue's own figure stays what it is.
 func TestTheHomeProgrammesLeadMarksAModuleOverTwoSemesters(t *testing.T) {

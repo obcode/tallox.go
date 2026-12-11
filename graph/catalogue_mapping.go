@@ -203,6 +203,7 @@ func moduleFilterFrom(in *model.ModuleFilter) (domain.ModuleFilter, error) {
 		filter.WithoutComponents = *in.WithoutComponents
 	}
 	filter.Degree = in.Degree
+	filter.ProjectBased = in.ProjectBased
 	if in.Responsible != nil {
 		id, err := uuid.Parse(*in.Responsible)
 		if err != nil {

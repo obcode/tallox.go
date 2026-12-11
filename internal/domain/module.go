@@ -463,6 +463,9 @@ type ModuleFilter struct {
 	// the same two halves as Programme. Nil means every degree; a programme whose degree nobody
 	// has recorded matches neither.
 	Degree *Degree
+	// ProjectBased keeps only the modules marked as PBLV (true) or only the unmarked ones
+	// (false). Nil keeps both.
+	ProjectBased *bool
 }
 
 // CatalogueReader is what reading the catalogue needs.

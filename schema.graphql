@@ -68,7 +68,6 @@ directive @scope(
   Which part of the API the field belongs to.
   """
   area: ScopeArea!
-
   """
   Whether reaching the field is a read or a change.
   """
@@ -2728,12 +2727,10 @@ type Mutation {
     What it is for, in your own words. Not secret — it is there so you recognise it later.
     """
     description: String!
-
     """
     How many days it should live. 90 if you leave this out, 365 at most, 1 at least.
     """
     expiresInDays: Int
-
     """
     What this token may reach. **Leave it out and the token is unrestricted** — it can do
     everything your roles allow.
@@ -2750,7 +2747,6 @@ type Mutation {
     never two different things.
     """
     scopes: [ScopeGrantInput!]
-
     """
     Mint a token with full reach: it reaches what you reach in a signed-in browser session —
     other people's unpublished wishes, assignments and competences as far as your roles allow,
@@ -2834,12 +2830,12 @@ type Mutation {
   programme. The refusal they meet says exactly that, so nobody goes asking for a role they
   already hold.
   """
-  setPersonProgrammes(id: ID!,
+  setPersonProgrammes(
+    id: ID!
     """
     Short codes, for example `["IF", "IG"]`. Upper-cased and de-duplicated for you.
     """
     programmes: [String!]!
-
     """
     Which grant the programmes are for: `PROGRAMME_LEAD` (the default) or `PARTNER_READER`.
     Anything else is refused with `ROLE_NOT_PROGRAMME_SCOPED`; a partner without the role with
@@ -2867,7 +2863,8 @@ type Mutation {
   for. The address is the whole link between the two lists, so there is nothing to admit them
   by — and nothing to invent here either.
   """
-  setTeacherAdmitted(teacherId: ID!,
+  setTeacherAdmitted(
+    teacherId: ID!
     """
     True admits, false withdraws.
     """
@@ -2901,22 +2898,18 @@ type Mutation {
     The part to fill.
     """
     instancePartId: ID!
-
     """
     The account to put on it. Mutually exclusive with `teacherId`.
     """
     personId: ID
-
     """
     The examination office's record to put on it. Mutually exclusive with `personId`.
     """
     teacherId: ID
-
     """
     What to record about the decision. At most 500 characters.
     """
     note: String
-
     """
     The assignment being replaced, or omitted when the part is believed to be free.
     """
@@ -2944,12 +2937,10 @@ type Mutation {
     The cohort.
     """
     id: ID!
-
     """
     How it is taught.
     """
     delivery: DeliveryFormat!
-
     """
     Whether in English, or `null` for the catalogue's default.
     """
@@ -2977,7 +2968,6 @@ type Mutation {
     The cohort.
     """
     id: ID!
-
     """
     Whether it is listed as a course in English.
     """
@@ -3017,7 +3007,6 @@ type Mutation {
     The part to cut from. A piece names its undivided part, and the cut is made there.
     """
     id: ID!
-
     """
     The hours of the new piece.
     """
@@ -3047,7 +3036,6 @@ type Mutation {
     The part.
     """
     id: ID!
-
     """
     Who teaches it, or `null` for this faculty.
     """
@@ -3074,7 +3062,8 @@ type Mutation {
     The programme's short code. Upper-cased and trimmed for you.
     """
     code: String!
-  status: ProgrammeStatus!): Programme! @scope(area: PLANNING, verb: WRITE)
+    status: ProgrammeStatus!
+  ): Programme! @scope(area: PLANNING, verb: WRITE)
   """
   Record whether a study programme leads to a bachelor's or a master's. `null` takes it back.
 
@@ -3089,7 +3078,8 @@ type Mutation {
     The programme's short code. Upper-cased and trimmed for you.
     """
     code: String!
-  degree: Degree): Programme! @scope(area: PLANNING, verb: WRITE)
+    degree: Degree
+  ): Programme! @scope(area: PLANNING, verb: WRITE)
   """
   Enter a course this faculty offers and the examination office's catalogue does not list.
 
@@ -3115,7 +3105,8 @@ type Mutation {
   it names, and a group that does not exist or has been retired is `SUBJECT_GROUP_NOT_FOUND`, in
   which case nothing is written at all. Optional, also for FWP placeholders.
   """
-  createLocalModule(input: LocalModuleInput!,
+  createLocalModule(
+    input: LocalModuleInput!
     """
     The subject group to file the new row under, by id. Absent or null leaves it unfiled.
     """
@@ -3160,7 +3151,8 @@ type Mutation {
   marked as a guess again. That is allowed on purpose: a split entered wrongly should be
   removable by the person who entered it, and doing so must not make the module unplannable.
   """
-  setModuleComponents(moduleId: ID!,
+  setModuleComponents(
+    moduleId: ID!
     """
     In order. At least one entry, or none at all to clear the split.
     """
@@ -3191,7 +3183,8 @@ type Mutation {
   Allowed for whoever may call `setModuleComponents`. `@fullReach` because it can answer
   `PART_ASSIGNED`, like every write that can. `MODULE_NOT_DECOMPOSED` where there is no split.
   """
-  applyModuleSplitToInstances(moduleId: ID!,
+  applyModuleSplitToInstances(
+    moduleId: ID!
     """
     Report what would happen and write nothing.
     """
@@ -3247,7 +3240,9 @@ type Mutation {
   Not for independent work such as a thesis, which is not planned — `MODULE_NOT_PLANNED` (see
   `Module.independentWork`). Stating twice is changing your mind and keeps `createdAt`.
   """
-  setMyCompetence(moduleId: ID!, level: CompetenceLevel!,
+  setMyCompetence(
+    moduleId: ID!
+    level: CompetenceLevel!
     """
     Up to 500 characters, or nothing.
     """
@@ -3299,12 +3294,10 @@ type Mutation {
     The programme's short code. Upper-cased and trimmed for you.
     """
     programme: String!
-
     """
     The year the study year's winter semester starts in.
     """
     studyYear: Int!
-
     """
     Teaching hours per week over the year, between 0 and 10000. `null` takes the quota back.
     """
@@ -3355,17 +3348,14 @@ type Mutation {
     Four digits, a hyphen and SS or WS, for example `2027-SS`.
     """
     semester: String!
-
     """
     The study programme whose demand this is, by its short code.
     """
     programme: String!
-
     """
     One entry per module the caller is planning. Modules not named here are untouched.
     """
     entries: [DemandEntryInput!]!
-
     """
     Report what would happen and write nothing.
     """
@@ -3403,12 +3393,12 @@ type Mutation {
   `MODULE_INACTIVE` for a course this faculty entered and has since taken out of the lists, as in
   `declareCourseInstance`.
   """
-  duplicateCourseInstance(id: ID!,
+  duplicateCourseInstance(
+    id: ID!
     """
     The new cohort's letter. Required: without one the copy would collide with its own source.
     """
     track: String!
-
     """
     What the source cohort should be called from now on. Omit to leave it as it is.
     """
@@ -3439,7 +3429,6 @@ type Mutation {
     The cohort.
     """
     id: ID!
-
     """
     Which seminar it is. Empty takes the topic away.
     """
@@ -3469,7 +3458,9 @@ type Mutation {
   This is how the multiplicity of a module's split is expressed. The split says a laboratory is
   two hours; how many groups of it a cohort runs is a planning decision and belongs here.
   """
-  addInstancePart(instanceId: ID!, kind: InstancePartKind!,
+  addInstancePart(
+    instanceId: ID!
+    kind: InstancePartKind!
     """
     What a lecturer is credited with. Omit while it is not settled.
     """
@@ -3524,7 +3515,6 @@ type Mutation {
     Your instance, whose demand is met elsewhere.
     """
     id: ID!
-
     """
     The other programme's instance that holds the event.
     """
@@ -3587,12 +3577,10 @@ type Mutation {
     The semester to copy from.
     """
     from: String!
-
     """
     The semester to copy into.
     """
     to: String!
-
     """
     The study programme, by its short code.
     """
@@ -3661,12 +3649,10 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The study programme's code.
     """
     programme: String!
-
     """
     True to announce or refresh, false to withdraw.
     """
@@ -3684,12 +3670,10 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The study programme's code.
     """
     programme: String!
-
     """
     True to announce or refresh, false to withdraw.
     """
@@ -3713,12 +3697,10 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The subject group whose round this is.
     """
     subjectGroupId: ID!
-
     """
     True to take entries, false to stop.
     """
@@ -3747,7 +3729,6 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The subject group whose wishes its members are to see.
     """
@@ -3775,7 +3756,8 @@ type Mutation {
     Four digits, a hyphen and SS or WS, for example `2026-WS`.
     """
     code: String!
-  to: Phase!): Semester! @scope(area: PLANNING, verb: WRITE)
+    to: Phase!
+  ): Semester! @scope(area: PLANNING, verb: WRITE)
   """
   Say which semester the faculty is planning from now on.
 
@@ -3878,12 +3860,12 @@ type Mutation {
 
   Refusals: `SERVICE_ACCOUNT_NOT_FOUND`, `TOKEN_DESCRIPTION_REQUIRED`.
   """
-  createServiceAccountToken(account: ID!,
+  createServiceAccountToken(
+    account: ID!
     """
     Where it is used: "zpa-test", "Produktion".
     """
     description: String!
-
     """
     How many days it should live, 1 to 365. Leave it out for a token that does not expire.
     """
@@ -3907,7 +3889,6 @@ type Mutation {
     Up to sixteen characters: upper case, digits, dot, underscore or hyphen. Upper-cased and trimmed for you.
     """
     code: String!
-
     """
     The name a person reads.
     """
@@ -3960,7 +3941,6 @@ type Mutation {
     The modules to assign. Modules not named here are untouched.
     """
     moduleIds: [ID!]!
-
     """
     The group to put them in, or `null` to take them out of every group.
     """
@@ -4024,7 +4004,6 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The course instance.
     """
@@ -4042,7 +4021,6 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The course instance.
     """
@@ -4061,17 +4039,14 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     The course instance.
     """
     courseInstance: ID!
-
     """
     The text.
     """
     body: String!
-
     """
     Whether it is done.
     """
@@ -4098,18 +4073,16 @@ type Mutation {
     The instance you are interested in.
     """
     courseInstanceId: ID!
-  priority: WishPriority! = HAPPY_TO,
+    priority: WishPriority! = HAPPY_TO
     """
     Up to 500 characters, or nothing at all.
     """
     note: String
-
     """
     Whether you would give it as a course in English. Like `note`, written with every call: leaving
     it out is `false`. `ENGLISH_NOT_OFFERED` where the module description does not name English.
     """
     cie: Boolean! = false
-
     """
     Your share of the cohort in whole teaching hours (SWS), from 1 up to the cohort's hours rounded
     up. Like `note`, written with every call: leaving it out, or `null`, is the whole cohort, and so
@@ -4149,7 +4122,6 @@ type Mutation {
     Any one of the cohorts the bound is for.
     """
     courseInstanceId: ID!
-
     """
     At most this many of them, 1 to 9; `null` lifts the bound.
     """
@@ -4171,17 +4143,16 @@ type Mutation {
     Four digits, a hyphen and SS or WS, within ten years.
     """
     semester: String!
-  module: ID!,
+    module: ID!
     """
     The study programme's short code.
     """
     programme: String!
-  priority: WishPriority! = HAPPY_TO,
+    priority: WishPriority! = HAPPY_TO
     """
     Up to 500 characters, or nothing at all.
     """
     note: String
-
     """
     Of the cohorts there will be, at most this many, 1 to 9; `null` for no bound.
     """
@@ -4209,12 +4180,12 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-  minHours: Float, maxHours: Float,
+    minHours: Float
+    maxHours: Float
     """
     A single figure, for scripts written before the range: the same as `minHours` and `maxHours`.
     """
     hours: Float @deprecated(reason: "Use `minHours` and `maxHours`.")
-
     """
     Up to 500 characters, or nothing at all.
     """
@@ -4234,7 +4205,9 @@ type Mutation {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-  person: ID!, minHours: Float, maxHours: Float,
+    person: ID!
+    minHours: Float
+    maxHours: Float
     """
     Up to 500 characters. Replaces the person's note; omitted or `null` keeps it.
     """
@@ -5004,22 +4977,18 @@ type Query {
     Four digits, a hyphen and SS or WS, for example `2027-SS`.
     """
     semester: String!
-
     """
     Narrow to one study programme's instances, by code.
     """
     programme: String
-
     """
     Narrow to one module across its cohorts.
     """
     module: ID
-
     """
     Narrow to a single cohort of one module.
     """
     instance: ID
-
     """
     Narrow to one person's assignments. Matches an account, not a teacher without one.
     """
@@ -5034,7 +5003,6 @@ type Query {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     Narrow to one person, by id.
     """
@@ -5084,7 +5052,6 @@ type Query {
     Substring of the name or of the address. Case-insensitive.
     """
     search: String
-
     """
     Include the ones the examination office marks as no longer teaching.
     """
@@ -5113,17 +5080,14 @@ type Query {
     One module's pool.
     """
     module: ID
-
     """
     The modules of one subject group.
     """
     subjectGroup: ID
-
     """
     One account's statements.
     """
     person: ID
-
     """
     One teacher's statements.
     """
@@ -5213,7 +5177,6 @@ type Query {
     The year the study year's winter semester starts in: `2026` for 2026-WS and 2027-SS.
     """
     studyYear: Int!
-
     """
     One semester of the study year as the basis instead of both: its hours and its big courses
     only, the same thresholds. Omitted or `null`: the whole study year.
@@ -5232,24 +5195,20 @@ type Query {
     Four digits, a hyphen and SS or WS, for example `2027-SS`.
     """
     semester: String!
-
     """
     One study programme, by its short code. Omit for every programme's demand in that semester.
     """
     programme: String
-
     """
     One module, across its cohorts.
     """
     module: ID
-
     """
     Only the instances of modules another programme is home to — what a programme takes from
     elsewhere, its electives from other programmes among them. Covered cohorts are included; they
     cost this programme nothing and say so in `coveredBy`.
     """
     foreignHome: Boolean = false
-
     """
     Only the instances of programmes of this degree. A programme whose `degree` is null matches
     neither, so a filtered answer can be smaller than the two filtered answers suggest.
@@ -5514,22 +5473,18 @@ type Query {
     Four digits, a hyphen and SS or WS, for example `2027-SS`.
     """
     semester: String!
-
     """
     One study programme's instances, by its short code.
     """
     programme: String
-
     """
     One module, across its cohorts.
     """
     module: ID
-
     """
     One cohort of one module.
     """
     instance: ID
-
     """
     One person's entries, by id.
     """
@@ -5549,17 +5504,14 @@ type Query {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     One study programme, by its short code.
     """
     programme: String
-
     """
     One module.
     """
     module: ID
-
     """
     The modules of one subject group.
     """
@@ -5589,7 +5541,6 @@ type Query {
     Four digits, a hyphen and SS or WS.
     """
     semester: String!
-
     """
     One person's entry, by id.
     """

@@ -27,7 +27,7 @@ jobs:
           # Bumping it is therefore a deliberate act. Dependabot cannot bump this line (it knows
           # actions and images, not version strings in inputs), so it belongs to what gets
           # looked at when tidying up.
-          version: v2.13.1
+          version: v2.15.0
           args: --timeout=10m
 
   # Everything a generator owns has to be reproducible from the sources in the commit.

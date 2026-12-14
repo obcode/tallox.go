@@ -4,8 +4,8 @@ go 1.26.12
 
 require (
 	github.com/99designs/gqlgen v0.17.98
-	github.com/getsentry/sentry-go v0.50.0
-	github.com/getsentry/sentry-go/zerolog v0.50.0
+	github.com/getsentry/sentry-go v0.50.1
+	github.com/getsentry/sentry-go/zerolog v0.50.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
@@ -14,7 +14,7 @@ require (
 	github.com/spf13/viper v1.21.0
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
-	github.com/vektah/gqlparser/v2 v2.5.64
+	github.com/vektah/gqlparser/v2 v2.5.65
 	github.com/wneessen/go-mail v0.8.2
 )
 

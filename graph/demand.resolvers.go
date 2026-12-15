@@ -268,7 +268,7 @@ func (r *mutationResolver) SplitInstancePartAcrossTracks(ctx context.Context, id
 }
 
 // RequestInstanceCoverage is the resolver for the requestInstanceCoverage field.
-func (r *mutationResolver) RequestInstanceCoverage(ctx context.Context, id string, coveredBy string) (*model.CourseInstance, error) {
+func (r *mutationResolver) RequestInstanceCoverage(ctx context.Context, id string, coveredBy string, allTracks bool) (*model.CourseInstance, error) {
 	actor := principal.From(ctx)
 
 	guestID, err := uuid.Parse(id)

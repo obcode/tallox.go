@@ -362,8 +362,10 @@ type ComplexityRoot struct {
 
 	InstanceCoverage struct {
 		AcceptedAt  func(childComplexity int) int
+		AllTracks   func(childComplexity int) int
 		Instance    func(childComplexity int) int
 		RequestedAt func(childComplexity int) int
+		Tracks      func(childComplexity int) int
 	}
 
 	InstancePart struct {
@@ -505,7 +507,7 @@ type ComplexityRoot struct {
 		RemoveInstancePart                func(childComplexity int, id string) int
 		RenamePerson                      func(childComplexity int, id string, name string) int
 		RenameSubjectGroup                func(childComplexity int, id string, name string) int
-		RequestInstanceCoverage           func(childComplexity int, id string, coveredBy string) int
+		RequestInstanceCoverage           func(childComplexity int, id string, coveredBy string, allTracks bool) int
 		RevokePersonalAccessToken         func(childComplexity int, id string) int
 		RevokeServiceAccountToken         func(childComplexity int, id string) int
 		SendAnnouncement                  func(childComplexity int, audience model.AnnouncementAudienceInput, subject string, body string) int
@@ -2277,6 +2279,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.InstanceCoverage.AcceptedAt(childComplexity), true
+	case "InstanceCoverage.allTracks":
+		if e.ComplexityRoot.InstanceCoverage.AllTracks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.InstanceCoverage.AllTracks(childComplexity), true
 	case "InstanceCoverage.instance":
 		if e.ComplexityRoot.InstanceCoverage.Instance == nil {
 			break
@@ -2289,6 +2297,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.InstanceCoverage.RequestedAt(childComplexity), true
+	case "InstanceCoverage.tracks":
+		if e.ComplexityRoot.InstanceCoverage.Tracks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.InstanceCoverage.Tracks(childComplexity), true
 
 	case "InstancePart.dividedFrom":
 		if e.ComplexityRoot.InstancePart.DividedFrom == nil {
@@ -3158,7 +3172,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RequestInstanceCoverage(childComplexity, args["id"].(string), args["coveredBy"].(string)), true
+		return e.ComplexityRoot.Mutation.RequestInstanceCoverage(childComplexity, args["id"].(string), args["coveredBy"].(string), args["allTracks"].(bool)), true
 	case "Mutation.revokePersonalAccessToken":
 		if e.ComplexityRoot.Mutation.RevokePersonalAccessToken == nil {
 			break
@@ -8817,6 +8831,25 @@ type InstanceCoverage {
   the whole of the two-sided handshake.
   """
   acceptedAt: Time
+  """
+  Whether the link means **every** cohort of the holding programme — a pool — rather than one.
+
+  The case: the guest programme's students choose freely among all of the holder's parallel
+  cohorts of the module, typically seminars. ` + "`" + `instance` + "`" + ` read from the guest is then one cohort of
+  the holder that stands for all of them (the anchor); it moves by itself to a remaining cohort
+  when that one is withdrawn, and cohorts the holder declares later are covered without asking
+  again. Read from the holder, a pool appears in ` + "`" + `covers` + "`" + ` of every cohort it spans.
+  """
+  allTracks: Boolean!
+  """
+  The holding programme's cohorts this link spans, by letter, sorted: the one cohort of ` + "`" + `instance` + "`" + `
+  for an ordinary link, every cohort of the holder that is not itself covered for a pool. Empty
+  strings stand for a module offered in a single cohort.
+
+  Computed when read, so a pool lists the cohorts it spans now, not the ones it spanned when it
+  was agreed.
+  """
+  tracks: [String!]!
 }
 
 """
@@ -9327,12 +9360,18 @@ extend type Mutation {
   shared lecture across parallel cohorts is the right tool — and ` + "`" + `COVERAGE_WOULD_CHAIN` + "`" + `. Asking
   while a link already stands is ` + "`" + `COVERAGE_ALREADY_SET` + "`" + `; pointing a request somewhere else is
   ending it and asking again, which is two decisions.
+
+  With ` + "`" + `allTracks` + "`" + ` the request is for every cohort of the other programme — a pool, see
+  ` + "`" + `InstanceCoverage.allTracks` + "`" + ` — and ` + "`" + `coveredBy` + "`" + ` names any one of them. The handshake is the same:
+  one agreement by the holding programme's lead, which then also holds for cohorts declared later.
   """
   requestInstanceCoverage(
     "Your instance, whose demand is met elsewhere."
     id: ID!
-    "The other programme's instance that holds the event."
+    "The other programme's instance that holds the event — for a pool, any one of its cohorts."
     coveredBy: ID!
+    "Ask to be covered by every cohort of the other programme rather than by this one alone."
+    allTracks: Boolean! = false
   ): CourseInstance! @fullReach @scope(area: PLANNING, verb: WRITE)
 
   """
@@ -13256,6 +13295,10 @@ func (ec *executionContext) childFields_InstanceCoverage(ctx context.Context, fi
 		return ec.fieldContext_InstanceCoverage_requestedAt(ctx, field)
 	case "acceptedAt":
 		return ec.fieldContext_InstanceCoverage_acceptedAt(ctx, field)
+	case "allTracks":
+		return ec.fieldContext_InstanceCoverage_allTracks(ctx, field)
+	case "tracks":
+		return ec.fieldContext_InstanceCoverage_tracks(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type InstanceCoverage", field.Name)
 }

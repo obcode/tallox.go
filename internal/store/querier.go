@@ -116,6 +116,9 @@ type Querier interface {
 	// since. "Holds a part of the cohort" is TeachesCourseInstance's reading: a lecture shared with
 	// the parallel cohorts counts for each of them, so an offer on IF1B is adopted by whoever gives the
 	// one lecture that sits on IF1A.
+	//
+	// A course in English runs in English (decided 2026-12-15): a cohort listed here that runs in
+	// German switches to English with it, stored as UpdateCourseInstanceCiE stores it.
 	AdoptCiEOffers(ctx context.Context, arg AdoptCiEOffersParams) (int64, error)
 	// A teacher entered by hand whom the source now lists: the same address is the same human.
 	//
@@ -2045,6 +2048,12 @@ type Querier interface {
 	// On its own for the same reason as the format: nothing else that writes a cohort has it to
 	// state. Unlike the language there is no catalogue default to compare against — the listing is
 	// always somebody's decision.
+	//
+	// A course in English runs in English (decided 2026-12-15): listing a cohort that runs in German
+	// switches its language to English in the same statement. Stored the way UpdateCourseInstanceFormat
+	// stores it — a value equal to the catalogue's is NULL, "as the catalogue says" — so a cohort of an
+	// English module whose override said German loses the override rather than gaining a second one.
+	// Taking a cohort off the list leaves its language alone.
 	UpdateCourseInstanceCiE(ctx context.Context, arg UpdateCourseInstanceCiEParams) error
 	// How a cohort is taught: in a block or across the semester, and whether in English.
 	//
@@ -2053,7 +2062,12 @@ type Querier interface {
 	// module — NULLIF turns "English, and the catalogue says English" into "as the catalogue says",
 	// so that a later correction of the catalogue still reaches this cohort. A NULL argument is the
 	// explicit "as the catalogue says".
-	UpdateCourseInstanceFormat(ctx context.Context, arg UpdateCourseInstanceFormatParams) error
+	//
+	// A course in English runs in English (decided 2026-12-15): on a cohort listed as CiE, a language
+	// that comes out German is not written, and no row is the caller's CIE_NEEDS_ENGLISH. The service
+	// refuses the same before it gets here; the condition in the statement is what holds when a
+	// listing arrives between that read and this write.
+	UpdateCourseInstanceFormat(ctx context.Context, arg UpdateCourseInstanceFormatParams) (int64, error)
 	// The note beside a row, on its own rather than as a third column of UpdateCourseInstance.
 	//
 	// Renaming a cohort and duplicating one both go through UpdateCourseInstance and have no note to

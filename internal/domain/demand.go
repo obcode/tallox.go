@@ -95,6 +95,12 @@ var (
 	// English (Module.EnglishPossible).
 	ErrEnglishNotOffered = errors.New(
 		"laut Modulhandbuch wird dieses Modul nicht auf Englisch angeboten")
+	// ErrCiENeedsEnglish is setting the language of a cohort listed as a course in English (CiE)
+	// to German. A course in English runs in English (decided 2026-12-15): the listing comes off
+	// first, never as a side effect of saving the format.
+	ErrCiENeedsEnglish = errors.New(
+		"dieser Zug ist als Course in English (CiE) gelistet und läuft deshalb auf Englisch — " +
+			"bitte zuerst CiE abnehmen")
 	// ErrDeliveryInvalid is a way of teaching this build does not know.
 	ErrDeliveryInvalid = errors.New("diese Durchführungsform ist nicht gültig")
 	// ErrTopicTooLong mirrors course_instance_topic_is_a_heading.
@@ -171,6 +177,15 @@ func (i CourseInstance) TaughtInEnglish() bool {
 	return i.CatalogueLanguage == LanguageEnglish
 }
 
+// TaughtInEnglishWith is whether this cohort would be taught in English with englishOverride
+// stored as its language decision — nil being "as the catalogue says".
+func (i CourseInstance) TaughtInEnglishWith(englishOverride *bool) bool {
+	if englishOverride != nil {
+		return *englishOverride
+	}
+	return i.CatalogueLanguage == LanguageEnglish
+}
+
 // MaxPartsPerInstance bounds one instance.
 //
 // A guard against a request that would fill a table rather than a rule about teaching: the
@@ -221,7 +236,9 @@ type CourseInstance struct {
 	CatalogueLanguage Language
 	// CiE is whether the cohort is listed as a course in English (Courses in English): an
 	// explicit listing, set by hand, and not the same as TaughtInEnglish — a cohort can run in
-	// English without being listed, and the listing is what the faculty offers as one.
+	// English without being listed, and the listing is what the faculty offers as one. The other
+	// way round it holds (decided 2026-12-15): a listed cohort runs in English. Listing it switches
+	// the language, and switching a listed cohort to German is ErrCiENeedsEnglish.
 	CiE bool
 	// Parts are the assignable units this cohort holds itself, in order.
 	Parts []InstancePart

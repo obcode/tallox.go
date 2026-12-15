@@ -931,7 +931,8 @@ func (d *Demand) TeachesCourseInstance(ctx context.Context, instanceID, personID
 	return teaches, nil
 }
 
-// SetCourseInstanceCiE writes whether a cohort is listed as a course in English.
+// SetCourseInstanceCiE writes whether a cohort is listed as a course in English. Listing a cohort
+// that runs in German switches it to English in the same statement.
 func (d *Demand) SetCourseInstanceCiE(ctx context.Context, id uuid.UUID, cie bool) (*domain.CourseInstance, error) {
 	if err := New(d.pool).UpdateCourseInstanceCiE(ctx, UpdateCourseInstanceCiEParams{
 		ID:  id,
@@ -954,14 +955,17 @@ func (d *Demand) SetCourseInstanceCiE(ctx context.Context, id uuid.UUID, cie boo
 //
 // Whether the language is stored at all is decided by the statement, against the module's row
 // in the same snapshot: a value that matches the catalogue is the catalogue's, not a decision.
+// So is whether it may be German at all: a cohort listed as CiE keeps its English
+// (domain.ErrCiENeedsEnglish).
 func (d *Demand) SetCourseInstanceFormat(ctx context.Context, id uuid.UUID,
 	delivery domain.Delivery, englishOverride *bool,
 ) (*domain.CourseInstance, error) {
-	if err := New(d.pool).UpdateCourseInstanceFormat(ctx, UpdateCourseInstanceFormatParams{
+	written, err := New(d.pool).UpdateCourseInstanceFormat(ctx, UpdateCourseInstanceFormatParams{
 		ID:              id,
 		Delivery:        string(delivery),
 		TaughtInEnglish: englishOverride,
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, fmt.Errorf("cannot set how the instance is taught: %w", err)
 	}
 
@@ -971,6 +975,11 @@ func (d *Demand) SetCourseInstanceFormat(ctx context.Context, id uuid.UUID,
 	}
 	if instance == nil {
 		return nil, domain.ErrInstanceNotFound
+	}
+	if written == 0 {
+		// The row is there and the statement left it alone: it is listed as CiE, and the
+		// language asked for is German.
+		return nil, domain.ErrCiENeedsEnglish
 	}
 	return instance, nil
 }

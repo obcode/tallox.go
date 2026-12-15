@@ -195,6 +195,103 @@ func TestTheLecturerWhoTeachesACohortListsItAsCiE(t *testing.T) {
 	assertRefusal(t, resp, "ASSIGNMENT_PHASE_CLOSED")
 }
 
+// A course in English runs in English (decided 2026-12-15): listing a cohort switches its language,
+// for the leads and for the lecturer who teaches it, and a listed cohort's language cannot be set
+// to German. Through the browser and a full-reach token; a plain token reaches neither mutation.
+func TestACourseInEnglishRunsInEnglish(t *testing.T) {
+	t.Parallel()
+
+	f := assignmentHandler(t,
+		grants{testdata.Eins, []string{"LECTURER"}},
+		grants{testdata.Drei, []string{"LECTURER", "SUBJECT_GROUP_LEAD"}},
+	)
+	f.leadGroup(t, testdata.Drei, f.group)
+	f.assignPart(t, f.lab, testdata.Eins)
+	listed := map[string]any{"id": f.instance, "cie": true}
+	unlisted := map[string]any{"id": f.instance, "cie": false}
+	resetLanguage := func(t *testing.T) {
+		t.Helper()
+		if _, err := f.schema.Pool.Exec(t.Context(),
+			`UPDATE course_instance SET cie = false, taught_in_english = NULL WHERE id = $1`,
+			f.instance); err != nil {
+			t.Fatalf("cannot reset the cohort: %v", err)
+		}
+	}
+
+	doors := []struct {
+		name string
+		c    func(testdata.Persona) *graphqltest.Client
+	}{
+		{"browser", func(p testdata.Persona) *graphqltest.Client {
+			return graphqltest.New(f.handler).AsUser(p.Mail)
+		}},
+		{"full reach", func(p testdata.Persona) *graphqltest.Client {
+			return graphqltest.New(f.handler).WithToken(fullReachToken(t, f.schema, p)).On(graphqltest.Token)
+		}},
+	}
+	for _, door := range doors {
+		// The lead lists the German cohort, and it runs in English.
+		resetLanguage(t)
+		lead := door.c(testdata.Drei)
+		var out struct{ SetCourseInstanceCiE cieOut }
+		lead.MustQuery(t, setCiEMutation, listed, &out)
+		if !out.SetCourseInstanceCiE.Cie || !out.SetCourseInstanceCiE.TaughtInEnglish {
+			t.Errorf("%s: the lead's listing reads %+v, want listed and English", door.name,
+				out.SetCourseInstanceCiE)
+		}
+
+		// German is refused while it is listed — explicitly, and as the catalogue's default.
+		for _, en := range []any{false, nil} {
+			resp := lead.Do(t, setFormatMutation, map[string]any{"id": f.instance, "d": "BLOCK", "en": en})
+			assertRefusal(t, resp, "CIE_NEEDS_ENGLISH")
+			graphqltest.AssertNoLeak(t, door.name+": "+strings.Join(resp.Messages(), " "),
+				graphqltest.DatabaseNoise()...)
+		}
+		// English, and another delivery, are fine.
+		var format struct{ SetCourseInstanceFormat formatOut }
+		lead.MustQuery(t, setFormatMutation, map[string]any{"id": f.instance, "d": "BLOCK", "en": true},
+			&format)
+		if format.SetCourseInstanceFormat.Delivery != "BLOCK" || !format.SetCourseInstanceFormat.TaughtInEnglish {
+			t.Errorf("%s: saving the format of a listed cohort reads %+v", door.name,
+				format.SetCourseInstanceFormat)
+		}
+
+		// Off the list, the language stays; then German is possible again.
+		lead.MustQuery(t, setCiEMutation, unlisted, &out)
+		if out.SetCourseInstanceCiE.Cie || !out.SetCourseInstanceCiE.TaughtInEnglish {
+			t.Errorf("%s: off the list reads %+v, want off and still English", door.name,
+				out.SetCourseInstanceCiE)
+		}
+		lead.MustQuery(t, setFormatMutation, map[string]any{"id": f.instance, "d": "WEEKLY", "en": nil},
+			&format)
+		if format.SetCourseInstanceFormat.TaughtInEnglish {
+			t.Errorf("%s: German off the list did not take", door.name)
+		}
+
+		// The lecturer who teaches the cohort sets its language by listing it — the one way they do.
+		resetLanguage(t)
+		door.c(testdata.Eins).MustQuery(t, setCiEMutation, listed, &out)
+		if !out.SetCourseInstanceCiE.Cie || !out.SetCourseInstanceCiE.TaughtInEnglish {
+			t.Errorf("%s: the lecturer's listing reads %+v, want listed and English", door.name,
+				out.SetCourseInstanceCiE)
+		}
+	}
+
+	// A plain token reaches neither mutation, whoever holds it.
+	for _, who := range []testdata.Persona{testdata.Drei, testdata.Eins} {
+		plain := graphqltest.New(f.handler).WithToken(who.Token)
+		assertRefusal(t, plain.Do(t, setCiEMutation, unlisted), "FULL_REACH_REQUIRED")
+		assertRefusal(t, plain.Do(t, setFormatMutation,
+			map[string]any{"id": f.instance, "d": "WEEKLY", "en": false}), "FULL_REACH_REQUIRED")
+	}
+	var after englishPossibleOut
+	graphqltest.New(f.handler).AsUser(testdata.Eins.Mail).MustQuery(t, englishPossibleQuery,
+		map[string]any{"id": f.instance}, &after)
+	if !after.CourseInstance.Cie || !after.CourseInstance.TaughtInEnglish {
+		t.Errorf("a plain token's refused write took effect: %+v", after.CourseInstance)
+	}
+}
+
 const setWishCiEMutation = `mutation($p: ID!, $cie: Boolean!) {
 	setWish(courseInstanceId: $p, priority: HAPPY_TO, cie: $cie) { id cie }
 }`

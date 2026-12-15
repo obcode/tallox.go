@@ -33,7 +33,7 @@ Test: `TestHowACohortIsTaughtFollowsItsCohorts`.
 Gemessen am 2026-10-23 an den Produktionsdaten: `std_lang` ist nur `DE` (485) oder `EN` (24), die Projektion stimmt damit überein (ein Modul ohne Angabe → `NULL`). Nichts zu tun. Früher stand hier: echte `std_lang`-Werte waren lokal nicht messbar (ZPA-Cache leer). Nach dem ersten
 Produktiv-Sync den Bericht auf `LANGUAGE_UNMAPPED` prüfen und `languagePhrases` erweitern.
 
-**CiE (Courses in English)** seit 2026-10-28: eigene Spalte `course_instance.cie` (boolean,
+**CiE (Courses in English)** seit 2026-10-28 (seit 2026-12-15 mit Englisch gekoppelt, siehe unten): eigene Spalte `course_instance.cie` (boolean,
 Default false), **nicht** dasselbe wie `taught_in_english` — eine ausdrücklich gesetzte Listung,
 kein Override gegen einen Katalogwert. Je Zug, eigene Mutation `setCourseInstanceCiE`, gleiche
 Schreibregel wie das Format (`DemandService.formatWritable`). Mitnahme wie das Format (Duplikat,
@@ -93,3 +93,25 @@ im Modulhandbuch stehen (`EnglishPossible` in SQL nachgebaut). Nachgeholt per Mi
 `20261203200000_adopt_cie_offers.sql` für veröffentlichte, nicht FINAL-Semester. Die GUI zeigt vor
 der Veröffentlichung unter „Meine Lehre → Zuteilungen“ einen Hinweis aus `myWishes` — kein neues
 API-Feld. Tests: `bootstrap/instance_cie_adoption_test.go`.
+
+**Ein Course in English läuft auf Englisch (2026-12-15, Issue #78):** `cie ⇒ taughtInEnglish`
+(effektiv). Kein CHECK möglich, weil der effektive Wert den Katalog liest; die Regel steht in den
+Statements selbst:
+
+- `UpdateCourseInstanceCiE` setzt beim Listen `taught_in_english` mit, wo der Zug effektiv Deutsch
+  ist, nach der `NULLIF`-Regel (Katalog Englisch ⇒ Override `NULL`). Abnehmen lässt die Sprache
+  stehen. Damit setzen Lehrende über CiE mittelbar die Sprache ihres Zugs — gewollt (Olli, Plan).
+- `UpdateCourseInstanceFormat` ist `:execrows` und schreibt auf einem CiE-Zug kein Deutsch
+  (`false` oder `null` bei deutschem Katalog); 0 Zeilen ⇒ `ErrCiENeedsEnglish`, Code
+  `CIE_NEEDS_ENGLISH`. Der Service prüft vorher dasselbe (`TaughtInEnglishWith`); die Bedingung im
+  Statement hält gegen ein CiE, das zwischen Lesen und Schreiben kommt. Abgelehnt statt CiE still
+  abzunehmen, damit eine Listung nicht als Nebenwirkung verschwindet.
+- `AdoptCiEOffers` setzt Englisch mit (erst ab Veröffentlichung der Zuteilung, sonst verriete die
+  Sprache die Zuteilung genauso wie das Häkchen).
+- Mitnahme (Duplikat, Geschwister, Kopie) trägt beide Spalten unverändert weiter; Test prüft in
+  `TestTheCiEListingFollowsItsCohorts`, dass jeder gelistete Zug Englisch ist. Rest-Lücke: ändert
+  sich später der Katalog von EN auf DE, wird ein CiE-Zug mit Override `NULL` effektiv Deutsch.
+- Migration `20261215133742_cie_runs_in_english.sql`: Bestand in nicht-FINAL-Semestern einmalig auf
+  Englisch. Tests: `TestAListedCohortRunsInEnglish`, `TestMigrationSwitchesListedCohortsToEnglish`,
+  `bootstrap.TestACourseInEnglishRunsInEnglish` (alle Türen), Adoption prüft die Sprache vor und
+  nach der Veröffentlichung.

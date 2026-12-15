@@ -294,8 +294,12 @@ extend type Mutation {
   English only where the module description names it (`Module.englishPossible`). A cohort that
   already runs in English keeps it when its delivery is saved.
 
+  A cohort listed as a course in English (`CourseInstance.cie`) runs in English: a language that
+  comes out German — `false`, or `null` where the catalogue says German — is refused with
+  `CIE_NEEDS_ENGLISH`. Take it off the list first (`setCourseInstanceCiE`).
+
   Refusals: `INSTANCE_NOT_FOUND`, `NOT_YOUR_SUBJECT`, `ASSIGNMENT_PHASE_CLOSED`,
-  `ENGLISH_NOT_OFFERED`.
+  `ENGLISH_NOT_OFFERED`, `CIE_NEEDS_ENGLISH`.
   """
   setCourseInstanceFormat(
     "The cohort."
@@ -316,9 +320,14 @@ extend type Mutation {
   Listing needs a module whose description names English (`Module.englishPossible`); taking a
   cohort off the list never does.
 
+  A course in English runs in English: listing a cohort that runs in German sets
+  `taughtInEnglish` as well, in the same write — also for a lecturer, who otherwise does not set
+  the language. Taking a cohort off the list leaves its language as it is.
+
   Not the only way a cohort gets listed: an offer made with the wish (`Wish.cie`) is adopted once
   its owner holds a part of the cohort and the assignments are published (`publishAssignments`).
-  A cohort taken off the list here stays off until somebody new comes onto it.
+  A cohort taken off the list here stays off until somebody new comes onto it. An adopted listing
+  sets the language to English like one set here.
 
   Refusals: `INSTANCE_NOT_FOUND`, `NOT_YOUR_SUBJECT`, `ASSIGNMENT_PHASE_CLOSED`,
   `ENGLISH_NOT_OFFERED`.

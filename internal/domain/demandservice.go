@@ -505,6 +505,11 @@ func (s *DemandService) SetFormat(ctx context.Context, actor principal.Actor, id
 		!instance.Module.EnglishPossible() {
 		return nil, ErrEnglishNotOffered
 	}
+	// A course in English runs in English: the listing comes off first. The store holds the same
+	// condition in its statement for a listing that arrives after this read.
+	if instance.CiE && !instance.TaughtInEnglishWith(englishOverride) {
+		return nil, ErrCiENeedsEnglish
+	}
 	return s.store.SetCourseInstanceFormat(ctx, instance.ID, delivery, englishOverride)
 }
 
@@ -512,6 +517,11 @@ func (s *DemandService) SetFormat(ctx context.Context, actor principal.Actor, id
 //
 // policy.MayWriteInstanceCiE: the format's rule, and whoever teaches a part of the cohort. Listing
 // needs a module whose description names English; taking a cohort off the list never does.
+//
+// A course in English runs in English (decided 2026-12-15), so listing a cohort that runs in
+// German switches its language in the same statement. That is the one way a lecturer sets the
+// language of a cohort — deliberately: English is what the module description allows anyway, and
+// a listing that needed a lead to switch the language first would wait on somebody else.
 func (s *DemandService) SetCiE(ctx context.Context, actor principal.Actor, id uuid.UUID, cie bool,
 ) (*CourseInstance, error) {
 	if err := mayRead(actor); err != nil {

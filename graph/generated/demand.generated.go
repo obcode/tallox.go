@@ -1613,6 +1613,52 @@ func (ec *executionContext) fieldContext_InstanceCoverage_acceptedAt(_ context.C
 	return graphql.NewScalarFieldContext("InstanceCoverage", field, false, false, "Time")
 }
 
+func (ec *executionContext) _InstanceCoverage_allTracks(ctx context.Context, field graphql.CollectedField, obj *model.InstanceCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_InstanceCoverage_allTracks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AllTracks, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_InstanceCoverage_allTracks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("InstanceCoverage", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _InstanceCoverage_tracks(ctx context.Context, field graphql.CollectedField, obj *model.InstanceCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_InstanceCoverage_tracks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tracks, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_InstanceCoverage_tracks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("InstanceCoverage", field, false, false, "String")
+}
+
 func (ec *executionContext) _InstancePart_id(ctx context.Context, field graphql.CollectedField, obj *model.InstancePart) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2487,6 +2533,16 @@ func (ec *executionContext) _InstanceCoverage(ctx context.Context, sel ast.Selec
 		case "acceptedAt":
 			out.Values[i] = ec._InstanceCoverage_acceptedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "allTracks":
+			out.Values[i] = ec._InstanceCoverage_allTracks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tracks":
+			out.Values[i] = ec._InstanceCoverage_tracks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:

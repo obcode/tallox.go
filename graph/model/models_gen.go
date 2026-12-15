@@ -1034,6 +1034,21 @@ type InstanceCoverage struct {
 	// Until it is set nothing is borrowed and nothing was removed: asking changes nothing, which is
 	// the whole of the two-sided handshake.
 	AcceptedAt *time.Time `json:"acceptedAt,omitempty"`
+	// Whether the link means **every** cohort of the holding programme — a pool — rather than one.
+	//
+	// The case: the guest programme's students choose freely among all of the holder's parallel
+	// cohorts of the module, typically seminars. `instance` read from the guest is then one cohort of
+	// the holder that stands for all of them (the anchor); it moves by itself to a remaining cohort
+	// when that one is withdrawn, and cohorts the holder declares later are covered without asking
+	// again. Read from the holder, a pool appears in `covers` of every cohort it spans.
+	AllTracks bool `json:"allTracks"`
+	// The holding programme's cohorts this link spans, by letter, sorted: the one cohort of `instance`
+	// for an ordinary link, every cohort of the holder that is not itself covered for a pool. Empty
+	// strings stand for a module offered in a single cohort.
+	//
+	// Computed when read, so a pool lists the cohorts it spans now, not the ones it spanned when it
+	// was agreed.
+	Tracks []string `json:"tracks"`
 }
 
 // One assignable unit of an instance: a lecture, a laboratory group, a seminar.

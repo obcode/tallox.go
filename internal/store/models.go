@@ -131,6 +131,7 @@ type CourseInstance struct {
 	TaughtInEnglish      *bool
 	Topic                *string
 	Cie                  bool
+	CoversAllTracks      bool
 }
 
 type DemandCompletion struct {

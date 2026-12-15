@@ -62,7 +62,7 @@ type MutationResolver interface {
 	RemoveInstancePart(ctx context.Context, id string) (*model.CourseInstance, error)
 	ShareInstancePartAcrossTracks(ctx context.Context, id string) (*model.CourseInstance, error)
 	SplitInstancePartAcrossTracks(ctx context.Context, id string) (*model.CourseInstance, error)
-	RequestInstanceCoverage(ctx context.Context, id string, coveredBy string) (*model.CourseInstance, error)
+	RequestInstanceCoverage(ctx context.Context, id string, coveredBy string, allTracks bool) (*model.CourseInstance, error)
 	AcceptInstanceCoverage(ctx context.Context, id string) (*model.CourseInstance, error)
 	ReleaseInstanceCoverage(ctx context.Context, id string) (*model.CourseInstance, error)
 	CopyDemandFromSemester(ctx context.Context, from string, to string, programme string) (*model.CopyDemandReport, error)
@@ -915,6 +915,14 @@ func (ec *executionContext) field_Mutation_requestInstanceCoverage_args(ctx cont
 		return nil, err
 	}
 	args["coveredBy"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "allTracks",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["allTracks"] = arg2
 	return args, nil
 }
 
@@ -4354,7 +4362,7 @@ func (ec *executionContext) _Mutation_requestInstanceCoverage(ctx context.Contex
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RequestInstanceCoverage(ctx, fc.Args["id"].(string), fc.Args["coveredBy"].(string))
+			return ec.Resolvers.Mutation().RequestInstanceCoverage(ctx, fc.Args["id"].(string), fc.Args["coveredBy"].(string), fc.Args["allTracks"].(bool))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next

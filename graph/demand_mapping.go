@@ -155,7 +155,21 @@ func coverageModel(c *domain.InstanceCoverage) *model.InstanceCoverage {
 		},
 		RequestedAt: c.RequestedAt,
 		AcceptedAt:  c.AcceptedAt,
+		AllTracks:   c.AllTracks,
+		Tracks:      tracksModel(c),
 	}
+}
+
+// tracksModel is never null: an ordinary link spans its one cohort even where the store had no
+// reason to say so.
+func tracksModel(c *domain.InstanceCoverage) []string {
+	if len(c.Tracks) > 0 {
+		return c.Tracks
+	}
+	if c.AllTracks {
+		return []string{}
+	}
+	return []string{c.Instance.Track}
 }
 
 func instancePartModel(p domain.InstancePart) *model.InstancePart {

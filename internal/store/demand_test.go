@@ -1271,7 +1271,7 @@ func TestAcceptingCoverageTakesTheGuestsParts(t *testing.T) {
 		t.Fatalf("two cohorts of a 4-hour module cost %v hours, want 8", before)
 	}
 
-	asked, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil)
+	asked, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false)
 	if err != nil {
 		t.Fatalf("cannot ask to be covered: %v", err)
 	}
@@ -1351,7 +1351,7 @@ func TestAHostSeesTheDemandsItCovers(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask to be covered: %v", err)
 	}
 
@@ -1402,7 +1402,7 @@ func TestAcceptingCoverageIsRefusedWhenAGuestPartIsAssigned(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask to be covered: %v", err)
 	}
 
@@ -1445,7 +1445,7 @@ func TestReleasingCoverageGivesTheGuestItsTeachingBack(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 	if _, err := f.demand.AcceptInstanceCoverage(ctx, guest.ID, uuid.Nil); err != nil {
@@ -1487,7 +1487,7 @@ func TestReleasingAnUnansweredRequestChangesNoParts(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 
@@ -1515,14 +1515,14 @@ func TestCoverageRefusalsNameWhatIsWrong(t *testing.T) {
 	sibling := f.declareIn(t, storetest.FixtureProgrammeA, "B")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, host.ID, host.ID, uuid.Nil); !errors.Is(
+	if _, err := f.demand.RequestInstanceCoverage(ctx, host.ID, host.ID, uuid.Nil, false); !errors.Is(
 		err, domain.ErrCoverageSelf) {
 		t.Errorf("covering itself answered %v, want ErrCoverageSelf", err)
 	}
 
 	// The same programme is what the shared lecture across parallel cohorts is for, and the
 	// refusal says so rather than leaving somebody to guess.
-	if _, err := f.demand.RequestInstanceCoverage(ctx, sibling.ID, host.ID, uuid.Nil); !errors.Is(
+	if _, err := f.demand.RequestInstanceCoverage(ctx, sibling.ID, host.ID, uuid.Nil, false); !errors.Is(
 		err, domain.ErrCoverageSameProgramme) {
 		t.Errorf("coverage inside one programme answered %v, want ErrCoverageSameProgramme", err)
 	}
@@ -1537,13 +1537,13 @@ func TestCoverageRefusalsNameWhatIsWrong(t *testing.T) {
 		t.Errorf("ending nothing answered %v, want ErrCoverageNotRequested", err)
 	}
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 
 	// Pointing a standing request somewhere else is ending it and asking again, which is two
 	// decisions and reads as two.
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, sibling.ID, uuid.Nil); !errors.Is(
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, sibling.ID, uuid.Nil, false); !errors.Is(
 		err, domain.ErrCoverageAlreadySet) {
 		t.Errorf("re-pointing a request answered %v, want ErrCoverageAlreadySet", err)
 	}
@@ -1568,7 +1568,7 @@ func TestNothingGivesACoveredCohortTeachingBack(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 	if _, err := f.demand.AcceptInstanceCoverage(ctx, guest.ID, uuid.Nil); err != nil {
@@ -1608,7 +1608,7 @@ func TestPlanningDoesNotGiveACoveredCohortItsPartsBack(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 	if _, err := f.demand.AcceptInstanceCoverage(ctx, guest.ID, uuid.Nil); err != nil {
@@ -1655,7 +1655,7 @@ func TestCopyingASemesterAsksToBeCoveredAgain(t *testing.T) {
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
 
-	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}
 	if _, err := f.demand.AcceptInstanceCoverage(ctx, guest.ID, uuid.Nil); err != nil {
@@ -1818,7 +1818,7 @@ func TestCouplingAnExistingCohortStillNeedsTheOtherProgramme(t *testing.T) {
 		t.Fatalf("the separately planned cohort holds %d parts, want 2", len(guest.Parts))
 	}
 
-	asked, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil)
+	asked, err := f.demand.RequestInstanceCoverage(ctx, guest.ID, host.ID, uuid.Nil, false)
 	if err != nil {
 		t.Fatalf("cannot ask: %v", err)
 	}

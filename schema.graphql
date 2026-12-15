@@ -3470,7 +3470,10 @@ type Mutation {
   Withdraw an instance that is not needed after all. Its parts go with it.
 
   Where the module has another cohort in the same programme and semester, the wishes on this one
-  move to it first — a merge rather than taking the offer away (see `planDemand`).
+  move to it first — a merge rather than taking the offer away (see `planDemand`). So does a part
+  this cohort holds for its siblings (`sharedAcrossTracks`): it moves with its hours and whoever
+  holds it, and the remaining cohorts go on attending it. Any cohort may be withdrawn, not only the
+  last letter; the others keep theirs.
 
   Refused with `INSTANCE_IN_USE` once anything else hangs off it — an assignment, or a wish on the
   last cohort of a module. That refusal deliberately says nothing about *what* — no count, no

@@ -238,3 +238,15 @@ frei aus allen Zügen des Gastgebers. Gebaut als **Anker + Flag**, ohne neue Tab
   (Gast ohne Teile), Wünsche am Gast bleiben (Plan, offene Frage 1).
 
 Tests: `internal/store/coverage_pool_test.go`, `bootstrap/coverage_pool_test.go`.
+
+## Nachtrag 2026-12-15: geteilte Vorlesung beim Rückzug eines Zugs
+
+Ohne Deckung ging eine Vorlesung mit `serves_sibling_tracks` bis dahin mit dem Zug, der sie trug,
+in die Kaskade — alle Geschwisterzüge verloren sie still, und mit Zuteilung wurde der Rückzug
+abgelehnt. Mit „Ein Zug weniger“ traf das nur den letzten Zug; seit die Bedarfsseite jeden Zug
+einzeln zurückziehen lässt (GitLab #77), auch Zug A. Jetzt hängt `handOverSharedParts` die
+geteilten Zeilen (samt Stücken, Flag, SWS, Zuteilung) vor dem Löschen an den Zug, den auch die
+Wünsche bekommen (`WishHandoverTarget`, `MoveSharedPartsTo`). Läuft eine Beförderung
+(`promoteCoverageSuccessor`), hat die das Teilen schon aufgelöst — dann nichts. Im `planDemand`-Pfad
+nur bei `keepOffered`. Tests: `internal/store/withdraw_track_test.go`,
+`bootstrap/withdraw_track_test.go`; ohne den Fix gegengeprüft (drei rot).

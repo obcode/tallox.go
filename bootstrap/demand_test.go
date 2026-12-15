@@ -575,8 +575,8 @@ func TestTheCohortWorkflow(t *testing.T) {
 			sibling.CourseInstance.TeachingHours)
 	}
 
-	// Withdrawing the cohort that owns the shared lecture takes the lecture with it, and the
-	// sibling stops borrowing it. Nothing refuses, because nothing hangs off a part yet.
+	// Withdrawing the cohort that owns the shared lecture hands the lecture to the sibling, which
+	// holds it from now on instead of borrowing it.
 	var withdrawn struct {
 		WithdrawCourseInstance string
 	}
@@ -585,6 +585,20 @@ func TestTheCohortWorkflow(t *testing.T) {
 	if withdrawn.WithdrawCourseInstance != first.ID {
 		t.Errorf("withdrawing answered %q, want the id that was withdrawn",
 			withdrawn.WithdrawCourseInstance)
+	}
+	c.MustQuery(t, `query($id: ID!) {
+		courseInstance(id: $id) {
+			teachingHours
+			parts { kind }
+			borrowedParts { fromTrack part { kind } }
+		}
+	}`, map[string]any{"id": duplicated.DuplicateCourseInstance.ID}, &sibling)
+	if len(sibling.CourseInstance.Parts) != 2 || len(sibling.CourseInstance.BorrowedParts) != 0 {
+		t.Errorf("the sibling holds %v and borrows %v, want the lecture among its own parts",
+			sibling.CourseInstance.Parts, sibling.CourseInstance.BorrowedParts)
+	}
+	if sibling.CourseInstance.TeachingHours != 4 {
+		t.Errorf("the sibling costs %v hours, want 4 — the lecture stayed", sibling.CourseInstance.TeachingHours)
 	}
 }
 

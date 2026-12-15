@@ -417,7 +417,9 @@ type Querier interface {
 	//
 	// Only accepted coverage borrows. A request that nobody has answered changes nothing about what
 	// is held, and rendering it as though it had would show teaching that does not exist yet.
-	// The host's own parts.
+	// The host's own parts. For a pool (covers_all_tracks) every cohort of the holder that is not
+	// itself covered is a host: the guest's students attend whichever of them they choose. Those
+	// cohorts' shared lectures are their own parts then, so the third branch stays out of pools.
 	// And what the host in turn borrows from its own sibling cohorts.
 	BorrowedInstancePartsFor(ctx context.Context, instanceIds []uuid.UUID) ([]BorrowedInstancePartsForRow, error)
 	CatalogueProjectionNotes(ctx context.Context, projectionID uuid.UUID) ([]CatalogueProjectionNotesRow, error)
@@ -466,6 +468,10 @@ type Querier interface {
 	ClearTimetableTransfer(ctx context.Context, arg ClearTimetableTransferParams) (bool, error)
 	// Lift one's own bound again, named through one of the cohorts like setting it.
 	ClearWishTrackLimit(ctx context.Context, arg ClearWishTrackLimitParams) error
+	// For each of these instances, the letters of its programme's cohorts of the same module and
+	// semester that hold their own teaching — itself included, sorted. What a pool spans, read off
+	// any one of its cohorts.
+	CohortTracksFor(ctx context.Context, instanceIds []uuid.UUID) ([]CohortTracksForRow, error)
 	// One competence, through the same filter.
 	CompetenceByID(ctx context.Context, arg CompetenceByIDParams) (CompetenceByIDRow, error)
 	// What the write rule needs about a module: whether it may be stated for at all, its subject
@@ -723,6 +729,9 @@ type Querier interface {
 	// Pending and accepted both, told apart by covered_accepted_at rather than filtered here: this is
 	// the side where a request is answered, so a query that hid the unanswered ones would hide the
 	// only thing that needs doing.
+	//
+	// A pool (covers_all_tracks) is listed at every cohort of the holder it spans — each one that is
+	// not itself covered — and not only at the anchor, which is an implementation detail nobody chose.
 	CoveringInstancesFor(ctx context.Context, instanceIds []uuid.UUID) ([]CoveringInstancesForRow, error)
 	CreateAnnouncement(ctx context.Context, arg CreateAnnouncementParams) (CreateAnnouncementRow, error)
 	// People and their role grants.
@@ -1456,6 +1465,14 @@ type Querier interface {
 	// being true.
 	PlanningSemester(ctx context.Context) (Semester, error)
 	PlanningSemesterCodeForAnnouncements(ctx context.Context) (string, error)
+	// Where a copied pool anchors in the target semester: last year's anchor cohort if the holder
+	// declared it again, otherwise any cohort of the holder that holds its own teaching. A pool means
+	// every cohort, so which one carries the reference is not a decision anybody made.
+	PoolAnchorInSemester(ctx context.Context, arg PoolAnchorInSemesterParams) (uuid.UUID, error)
+	// The cohort a pool moves to when its anchor is withdrawn: another cohort of the anchor's module,
+	// semester and programme that holds its own teaching — the foreign key would refuse a covered one —
+	// by letter, the order WishHandoverTarget uses, so the answer does not depend on insertion order.
+	PoolAnchorSuccessorFor(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// One programme, whatever its planning status.
 	//
 	// Deliberately unfiltered: reading the demand of a programme that has run out is a legitimate
@@ -1682,6 +1699,10 @@ type Querier interface {
 	// index on one covered cohort per programme — with that, every guest of one host is in a different
 	// programme, so none of them can end up pointing at the successor's own.
 	RepointGuestsTo(ctx context.Context, arg RepointGuestsToParams) (int64, error)
+	// Move the pools anchored at a withdrawing cohort to another cohort of the same programme. Only the
+	// anchor moves: the pool meant every cohort before and means every remaining one after, so nothing
+	// is asked again and nothing about the guest changes — not its agreement, not its timestamps.
+	RepointPoolGuestsTo(ctx context.Context, arg RepointPoolGuestsToParams) (int64, error)
 	// Ask that this instance's demand be met by another programme's event.
 	//
 	// Every invariant about the host — same semester, same module, another programme, not itself

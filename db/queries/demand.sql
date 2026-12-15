@@ -30,7 +30,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM course_instance ci
 JOIN semester s ON s.id = ci.semester_id
 JOIN programme p ON p.id = ci.programme_id
@@ -58,7 +59,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM course_instance ci
 JOIN semester s ON s.id = ci.semester_id
 JOIN programme p ON p.id = ci.programme_id
@@ -81,7 +83,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM instance_part ip
 JOIN course_instance ci ON ci.id = ip.course_instance_id
 JOIN semester s ON s.id = ci.semester_id
@@ -142,14 +145,23 @@ WHERE me.id = ANY (sqlc.arg(instance_ids)::uuid[])
 
 UNION ALL
 
--- The host's own parts.
+-- The host's own parts. For a pool (covers_all_tracks) every cohort of the holder that is not
+-- itself covered is a host: the guest's students attend whichever of them they choose. Those
+-- cohorts' shared lectures are their own parts then, so the third branch stays out of pools.
 SELECT me.id AS for_instance_id,
        host.track AS from_track,
        hp.code AS from_programme_code,
        p.id, p.course_instance_id, p.kind, p.position, p.teaching_hours, p.serves_sibling_tracks,
        p.divided_from_id, p.taught_by
 FROM course_instance me
-JOIN course_instance host ON host.id = me.covered_by_instance_id
+JOIN course_instance anchor ON anchor.id = me.covered_by_instance_id
+JOIN course_instance host
+  ON host.id = anchor.id
+  OR (me.covers_all_tracks
+      AND host.semester_id = anchor.semester_id
+      AND host.module_id = anchor.module_id
+      AND host.programme_id = anchor.programme_id
+      AND host.covered_by_instance_id IS NULL)
 JOIN programme hp ON hp.id = host.programme_id
 JOIN instance_part p ON p.course_instance_id = host.id
 WHERE me.id = ANY (sqlc.arg(instance_ids)::uuid[])
@@ -174,6 +186,7 @@ JOIN programme hp ON hp.id = hsib.programme_id
 JOIN instance_part p ON p.course_instance_id = hsib.id AND p.serves_sibling_tracks
 WHERE me.id = ANY (sqlc.arg(instance_ids)::uuid[])
   AND me.covered_accepted_at IS NOT NULL
+  AND NOT me.covers_all_tracks
 
 ORDER BY for_instance_id, from_programme_code NULLS FIRST, from_track, position, id;
 
@@ -186,14 +199,38 @@ ORDER BY for_instance_id, from_programme_code NULLS FIRST, from_track, position,
 -- Pending and accepted both, told apart by covered_accepted_at rather than filtered here: this is
 -- the side where a request is answered, so a query that hid the unanswered ones would hide the
 -- only thing that needs doing.
-SELECT g.covered_by_instance_id AS for_instance_id,
+--
+-- A pool (covers_all_tracks) is listed at every cohort of the holder it spans — each one that is
+-- not itself covered — and not only at the anchor, which is an implementation detail nobody chose.
+SELECT h.id AS for_instance_id,
        g.id, g.track, g.programme_semester,
-       g.covered_requested_at, g.covered_accepted_at,
+       g.covered_requested_at, g.covered_accepted_at, g.covers_all_tracks,
        p.id AS programme_id, p.code AS programme_code, p.title AS programme_title
 FROM course_instance g
 JOIN programme p ON p.id = g.programme_id
-WHERE g.covered_by_instance_id = ANY (sqlc.arg(instance_ids)::uuid[])
-ORDER BY g.covered_by_instance_id, p.code, g.track, g.id;
+JOIN course_instance h
+  ON h.id = g.covered_by_instance_id
+  OR (g.covers_all_tracks
+      AND h.semester_id = g.semester_id
+      AND h.module_id = g.module_id
+      AND h.programme_id = g.covered_by_programme_id
+      AND h.covered_by_instance_id IS NULL)
+WHERE h.id = ANY (sqlc.arg(instance_ids)::uuid[])
+ORDER BY h.id, p.code, g.track, g.id;
+
+-- name: CohortTracksFor :many
+-- For each of these instances, the letters of its programme's cohorts of the same module and
+-- semester that hold their own teaching — itself included, sorted. What a pool spans, read off
+-- any one of its cohorts.
+SELECT me.id AS for_instance_id, c.track
+FROM course_instance me
+JOIN course_instance c
+  ON c.semester_id = me.semester_id
+ AND c.module_id = me.module_id
+ AND c.programme_id = me.programme_id
+ AND c.covered_by_instance_id IS NULL
+WHERE me.id = ANY (sqlc.arg(instance_ids)::uuid[])
+ORDER BY me.id, c.track, c.id;
 
 -- name: CoverageContextByInstanceID :one
 -- Everything the two-sided rule needs about one link, in one statement: the guest's programme and
@@ -207,7 +244,7 @@ SELECT g.id AS guest_id,
        sem.code AS semester_code, sem.phase AS semester_phase,
        g.covered_by_instance_id AS host_id,
        g.covered_by_programme_id AS host_programme_id,
-       g.covered_requested_at, g.covered_accepted_at
+       g.covered_requested_at, g.covered_accepted_at, g.covers_all_tracks
 FROM course_instance g
 JOIN semester sem ON sem.id = g.semester_id
 WHERE g.id = $1;
@@ -242,6 +279,7 @@ SET covered_by_instance_id = h.id,
     covered_requested_by = sqlc.narg('requested_by')::uuid,
     covered_accepted_at = NULL,
     covered_accepted_by = NULL,
+    covers_all_tracks = sqlc.arg(all_tracks)::boolean,
     updated_at = now()
 FROM course_instance h
 WHERE g.id = $1
@@ -277,6 +315,7 @@ SET covered_by_instance_id = NULL,
     covered_requested_by = NULL,
     covered_accepted_at = NULL,
     covered_accepted_by = NULL,
+    covers_all_tracks = false,
     updated_at = now()
 WHERE id = $1 AND covered_by_instance_id IS NOT NULL;
 
@@ -637,7 +676,8 @@ DELETE FROM instance_part WHERE course_instance_id = $1;
 SELECT g.id AS for_instance_id,
        host.programme_id AS host_programme_id,
        host.track AS host_track,
-       g.covered_accepted_at
+       g.covered_accepted_at,
+       g.covers_all_tracks
 FROM course_instance g
 JOIN course_instance host ON host.id = g.covered_by_instance_id
 WHERE g.id = ANY (sqlc.arg(instance_ids)::uuid[]);
@@ -648,6 +688,17 @@ WHERE g.id = ANY (sqlc.arg(instance_ids)::uuid[]);
 SELECT id
 FROM course_instance
 WHERE semester_id = $1 AND module_id = $2 AND programme_id = $3 AND track = $4;
+
+-- name: PoolAnchorInSemester :one
+-- Where a copied pool anchors in the target semester: last year's anchor cohort if the holder
+-- declared it again, otherwise any cohort of the holder that holds its own teaching. A pool means
+-- every cohort, so which one carries the reference is not a decision anybody made.
+SELECT id
+FROM course_instance
+WHERE semester_id = $1 AND module_id = $2 AND programme_id = $3
+  AND covered_by_instance_id IS NULL
+ORDER BY (track = sqlc.arg(track)::text) DESC, track, id
+LIMIT 1;
 
 -- name: CoverageHostFor :one
 -- Who would hold the teaching of a cohort about to be declared.
@@ -772,6 +823,32 @@ FROM course_instance s
 WHERE g.covered_by_instance_id = sqlc.arg(from_instance)::uuid
   AND s.id = sqlc.arg(to_instance)::uuid
   AND g.id <> s.id;
+
+-- name: PoolAnchorSuccessorFor :one
+-- The cohort a pool moves to when its anchor is withdrawn: another cohort of the anchor's module,
+-- semester and programme that holds its own teaching — the foreign key would refuse a covered one —
+-- by letter, the order WishHandoverTarget uses, so the answer does not depend on insertion order.
+SELECT sib.id
+FROM course_instance me
+JOIN course_instance sib
+  ON sib.semester_id = me.semester_id
+ AND sib.module_id = me.module_id
+ AND sib.programme_id = me.programme_id
+ AND sib.id <> me.id
+ AND sib.covered_by_instance_id IS NULL
+WHERE me.id = $1
+ORDER BY sib.track, sib.id
+LIMIT 1;
+
+-- name: RepointPoolGuestsTo :execrows
+-- Move the pools anchored at a withdrawing cohort to another cohort of the same programme. Only the
+-- anchor moves: the pool meant every cohort before and means every remaining one after, so nothing
+-- is asked again and nothing about the guest changes — not its agreement, not its timestamps.
+UPDATE course_instance g
+SET covered_by_instance_id = sqlc.arg(to_instance)::uuid,
+    updated_at = now()
+WHERE g.covered_by_instance_id = sqlc.arg(from_instance)::uuid
+  AND g.covers_all_tracks;
 
 -- name: SharedPartsOf :many
 -- The parts this cohort holds for its own programme's sibling cohorts.

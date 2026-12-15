@@ -363,6 +363,13 @@ type InstanceCoverage struct {
 	// of "pending": a status beside these two timestamps would be something they could
 	// contradict, and then the question would be which to believe.
 	AcceptedAt *time.Time
+	// AllTracks is a pool: the link means every cohort of the holding programme that is not
+	// itself covered, now and later, and Instance read from the guest is merely one of them (the
+	// anchor). False is the ordinary one-to-one link.
+	AllTracks bool
+	// Tracks are the holder's cohorts the link spans, by letter: the anchor's alone for an
+	// ordinary link, all of them for a pool. Computed when read.
+	Tracks []string
 }
 
 // Accepted reports whether the holding programme has agreed. Until it has, nothing is borrowed.
@@ -849,7 +856,8 @@ type DemandStore interface {
 	SplitInstancePartAcrossTracks(ctx context.Context, partID uuid.UUID) (*CourseInstance, error)
 	// RequestInstanceCoverage asks that this instance's demand be met by another programme's
 	// event. Changes nothing about the instance it points at until that programme agrees.
-	RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID) (*CourseInstance, error)
+	// With allTracks the request is for a pool: every cohort of the host's programme.
+	RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID, allTracks bool) (*CourseInstance, error)
 	// AcceptInstanceCoverage agrees to hold the event for the asking programme as well, and
 	// takes the asking cohort's own parts in the same transaction. Returns ErrPartAssigned when
 	// one of them is already staffed, and then nothing at all has happened.

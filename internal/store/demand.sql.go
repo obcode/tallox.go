@@ -87,7 +87,14 @@ SELECT me.id AS for_instance_id,
        p.id, p.course_instance_id, p.kind, p.position, p.teaching_hours, p.serves_sibling_tracks,
        p.divided_from_id, p.taught_by
 FROM course_instance me
-JOIN course_instance host ON host.id = me.covered_by_instance_id
+JOIN course_instance anchor ON anchor.id = me.covered_by_instance_id
+JOIN course_instance host
+  ON host.id = anchor.id
+  OR (me.covers_all_tracks
+      AND host.semester_id = anchor.semester_id
+      AND host.module_id = anchor.module_id
+      AND host.programme_id = anchor.programme_id
+      AND host.covered_by_instance_id IS NULL)
 JOIN programme hp ON hp.id = host.programme_id
 JOIN instance_part p ON p.course_instance_id = host.id
 WHERE me.id = ANY ($1::uuid[])
@@ -111,6 +118,7 @@ JOIN programme hp ON hp.id = hsib.programme_id
 JOIN instance_part p ON p.course_instance_id = hsib.id AND p.serves_sibling_tracks
 WHERE me.id = ANY ($1::uuid[])
   AND me.covered_accepted_at IS NOT NULL
+  AND NOT me.covers_all_tracks
 
 ORDER BY for_instance_id, from_programme_code NULLS FIRST, from_track, position, id
 `
@@ -153,7 +161,9 @@ type BorrowedInstancePartsForRow struct {
 //
 // Only accepted coverage borrows. A request that nobody has answered changes nothing about what
 // is held, and rendering it as though it had would show teaching that does not exist yet.
-// The host's own parts.
+// The host's own parts. For a pool (covers_all_tracks) every cohort of the holder that is not
+// itself covered is a host: the guest's students attend whichever of them they choose. Those
+// cohorts' shared lectures are their own parts then, so the third branch stays out of pools.
 // And what the host in turn borrows from its own sibling cohorts.
 func (q *Queries) BorrowedInstancePartsFor(ctx context.Context, instanceIds []uuid.UUID) ([]BorrowedInstancePartsForRow, error) {
 	rows, err := q.db.Query(ctx, borrowedInstancePartsFor, instanceIds)
@@ -207,6 +217,46 @@ func (q *Queries) ClearProgrammeQuota(ctx context.Context, arg ClearProgrammeQuo
 	return result.RowsAffected(), nil
 }
 
+const cohortTracksFor = `-- name: CohortTracksFor :many
+SELECT me.id AS for_instance_id, c.track
+FROM course_instance me
+JOIN course_instance c
+  ON c.semester_id = me.semester_id
+ AND c.module_id = me.module_id
+ AND c.programme_id = me.programme_id
+ AND c.covered_by_instance_id IS NULL
+WHERE me.id = ANY ($1::uuid[])
+ORDER BY me.id, c.track, c.id
+`
+
+type CohortTracksForRow struct {
+	ForInstanceID uuid.UUID
+	Track         string
+}
+
+// For each of these instances, the letters of its programme's cohorts of the same module and
+// semester that hold their own teaching — itself included, sorted. What a pool spans, read off
+// any one of its cohorts.
+func (q *Queries) CohortTracksFor(ctx context.Context, instanceIds []uuid.UUID) ([]CohortTracksForRow, error) {
+	rows, err := q.db.Query(ctx, cohortTracksFor, instanceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CohortTracksForRow{}
+	for rows.Next() {
+		var i CohortTracksForRow
+		if err := rows.Scan(&i.ForInstanceID, &i.Track); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const coupleInstanceCoverage = `-- name: CoupleInstanceCoverage :execrows
 UPDATE course_instance g
 SET covered_by_instance_id = h.id,
@@ -253,7 +303,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM course_instance ci
 JOIN semester s ON s.id = ci.semester_id
 JOIN programme p ON p.id = ci.programme_id
@@ -290,6 +341,7 @@ type CourseInstanceByIDRow struct {
 	CoveredByProgrammeTitle    *string
 	CoveredByTrack             *string
 	CoveredByProgrammeSemester *int32
+	CoversAllTracks            bool
 }
 
 func (q *Queries) CourseInstanceByID(ctx context.Context, id uuid.UUID) (CourseInstanceByIDRow, error) {
@@ -322,6 +374,7 @@ func (q *Queries) CourseInstanceByID(ctx context.Context, id uuid.UUID) (CourseI
 		&i.CoveredByProgrammeTitle,
 		&i.CoveredByTrack,
 		&i.CoveredByProgrammeSemester,
+		&i.CoversAllTracks,
 	)
 	return i, err
 }
@@ -335,7 +388,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM instance_part ip
 JOIN course_instance ci ON ci.id = ip.course_instance_id
 JOIN semester s ON s.id = ci.semester_id
@@ -373,6 +427,7 @@ type CourseInstanceByPartIDRow struct {
 	CoveredByProgrammeTitle    *string
 	CoveredByTrack             *string
 	CoveredByProgrammeSemester *int32
+	CoversAllTracks            bool
 }
 
 // The instance a part belongs to, for the permission check on a part-level write.
@@ -410,6 +465,7 @@ func (q *Queries) CourseInstanceByPartID(ctx context.Context, id uuid.UUID) (Cou
 		&i.CoveredByProgrammeTitle,
 		&i.CoveredByTrack,
 		&i.CoveredByProgrammeSemester,
+		&i.CoversAllTracks,
 	)
 	return i, err
 }
@@ -484,7 +540,7 @@ SELECT g.id AS guest_id,
        sem.code AS semester_code, sem.phase AS semester_phase,
        g.covered_by_instance_id AS host_id,
        g.covered_by_programme_id AS host_programme_id,
-       g.covered_requested_at, g.covered_accepted_at
+       g.covered_requested_at, g.covered_accepted_at, g.covers_all_tracks
 FROM course_instance g
 JOIN semester sem ON sem.id = g.semester_id
 WHERE g.id = $1
@@ -502,6 +558,7 @@ type CoverageContextByInstanceIDRow struct {
 	HostProgrammeID    uuid.NullUUID
 	CoveredRequestedAt pgtype.Timestamptz
 	CoveredAcceptedAt  pgtype.Timestamptz
+	CoversAllTracks    bool
 }
 
 // Everything the two-sided rule needs about one link, in one statement: the guest's programme and
@@ -524,6 +581,7 @@ func (q *Queries) CoverageContextByInstanceID(ctx context.Context, id uuid.UUID)
 		&i.HostProgrammeID,
 		&i.CoveredRequestedAt,
 		&i.CoveredAcceptedAt,
+		&i.CoversAllTracks,
 	)
 	return i, err
 }
@@ -614,7 +672,8 @@ const coverageToCarryForward = `-- name: CoverageToCarryForward :many
 SELECT g.id AS for_instance_id,
        host.programme_id AS host_programme_id,
        host.track AS host_track,
-       g.covered_accepted_at
+       g.covered_accepted_at,
+       g.covers_all_tracks
 FROM course_instance g
 JOIN course_instance host ON host.id = g.covered_by_instance_id
 WHERE g.id = ANY ($1::uuid[])
@@ -625,6 +684,7 @@ type CoverageToCarryForwardRow struct {
 	HostProgrammeID   uuid.UUID
 	HostTrack         string
 	CoveredAcceptedAt pgtype.Timestamptz
+	CoversAllTracks   bool
 }
 
 // Where these instances' coverage pointed, described by what identifies an instance rather than by
@@ -647,6 +707,7 @@ func (q *Queries) CoverageToCarryForward(ctx context.Context, instanceIds []uuid
 			&i.HostProgrammeID,
 			&i.HostTrack,
 			&i.CoveredAcceptedAt,
+			&i.CoversAllTracks,
 		); err != nil {
 			return nil, err
 		}
@@ -685,23 +746,31 @@ func (q *Queries) CoveredCohortExistsFor(ctx context.Context, arg CoveredCohortE
 }
 
 const coveringInstancesFor = `-- name: CoveringInstancesFor :many
-SELECT g.covered_by_instance_id AS for_instance_id,
+SELECT h.id AS for_instance_id,
        g.id, g.track, g.programme_semester,
-       g.covered_requested_at, g.covered_accepted_at,
+       g.covered_requested_at, g.covered_accepted_at, g.covers_all_tracks,
        p.id AS programme_id, p.code AS programme_code, p.title AS programme_title
 FROM course_instance g
 JOIN programme p ON p.id = g.programme_id
-WHERE g.covered_by_instance_id = ANY ($1::uuid[])
-ORDER BY g.covered_by_instance_id, p.code, g.track, g.id
+JOIN course_instance h
+  ON h.id = g.covered_by_instance_id
+  OR (g.covers_all_tracks
+      AND h.semester_id = g.semester_id
+      AND h.module_id = g.module_id
+      AND h.programme_id = g.covered_by_programme_id
+      AND h.covered_by_instance_id IS NULL)
+WHERE h.id = ANY ($1::uuid[])
+ORDER BY h.id, p.code, g.track, g.id
 `
 
 type CoveringInstancesForRow struct {
-	ForInstanceID      uuid.NullUUID
+	ForInstanceID      uuid.UUID
 	ID                 uuid.UUID
 	Track              string
 	ProgrammeSemester  *int32
 	CoveredRequestedAt pgtype.Timestamptz
 	CoveredAcceptedAt  pgtype.Timestamptz
+	CoversAllTracks    bool
 	ProgrammeID        uuid.UUID
 	ProgrammeCode      string
 	ProgrammeTitle     string
@@ -715,6 +784,9 @@ type CoveringInstancesForRow struct {
 // Pending and accepted both, told apart by covered_accepted_at rather than filtered here: this is
 // the side where a request is answered, so a query that hid the unanswered ones would hide the
 // only thing that needs doing.
+//
+// A pool (covers_all_tracks) is listed at every cohort of the holder it spans — each one that is
+// not itself covered — and not only at the anchor, which is an implementation detail nobody chose.
 func (q *Queries) CoveringInstancesFor(ctx context.Context, instanceIds []uuid.UUID) ([]CoveringInstancesForRow, error) {
 	rows, err := q.db.Query(ctx, coveringInstancesFor, instanceIds)
 	if err != nil {
@@ -731,6 +803,7 @@ func (q *Queries) CoveringInstancesFor(ctx context.Context, instanceIds []uuid.U
 			&i.ProgrammeSemester,
 			&i.CoveredRequestedAt,
 			&i.CoveredAcceptedAt,
+			&i.CoversAllTracks,
 			&i.ProgrammeID,
 			&i.ProgrammeCode,
 			&i.ProgrammeTitle,
@@ -1284,7 +1357,8 @@ SELECT ci.id, ci.semester_id, ci.module_id, ci.programme_id, ci.track, ci.progra
        p.code AS programme_code, p.title AS programme_title, p.active AS programme_active,
        ci.covered_by_instance_id, ci.covered_requested_at, ci.covered_accepted_at,
        cov.code AS covered_by_programme_code, cov.title AS covered_by_programme_title,
-       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester
+       host.track AS covered_by_track, host.programme_semester AS covered_by_programme_semester,
+       ci.covers_all_tracks
 FROM course_instance ci
 JOIN semester s ON s.id = ci.semester_id
 JOIN programme p ON p.id = ci.programme_id
@@ -1341,6 +1415,7 @@ type ListCourseInstancesRow struct {
 	CoveredByProgrammeTitle    *string
 	CoveredByTrack             *string
 	CoveredByProgrammeSemester *int32
+	CoversAllTracks            bool
 }
 
 // The demand: which course instances a study programme needs in a semester.
@@ -1409,6 +1484,7 @@ func (q *Queries) ListCourseInstances(ctx context.Context, arg ListCourseInstanc
 			&i.CoveredByProgrammeTitle,
 			&i.CoveredByTrack,
 			&i.CoveredByProgrammeSemester,
+			&i.CoversAllTracks,
 		); err != nil {
 			return nil, err
 		}
@@ -1679,6 +1755,61 @@ func (q *Queries) PartsOfKindAreDividedOrElsewhere(ctx context.Context, arg Part
 	return exists, err
 }
 
+const poolAnchorInSemester = `-- name: PoolAnchorInSemester :one
+SELECT id
+FROM course_instance
+WHERE semester_id = $1 AND module_id = $2 AND programme_id = $3
+  AND covered_by_instance_id IS NULL
+ORDER BY (track = $4::text) DESC, track, id
+LIMIT 1
+`
+
+type PoolAnchorInSemesterParams struct {
+	SemesterID  uuid.UUID
+	ModuleID    uuid.UUID
+	ProgrammeID uuid.UUID
+	Track       string
+}
+
+// Where a copied pool anchors in the target semester: last year's anchor cohort if the holder
+// declared it again, otherwise any cohort of the holder that holds its own teaching. A pool means
+// every cohort, so which one carries the reference is not a decision anybody made.
+func (q *Queries) PoolAnchorInSemester(ctx context.Context, arg PoolAnchorInSemesterParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, poolAnchorInSemester,
+		arg.SemesterID,
+		arg.ModuleID,
+		arg.ProgrammeID,
+		arg.Track,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const poolAnchorSuccessorFor = `-- name: PoolAnchorSuccessorFor :one
+SELECT sib.id
+FROM course_instance me
+JOIN course_instance sib
+  ON sib.semester_id = me.semester_id
+ AND sib.module_id = me.module_id
+ AND sib.programme_id = me.programme_id
+ AND sib.id <> me.id
+ AND sib.covered_by_instance_id IS NULL
+WHERE me.id = $1
+ORDER BY sib.track, sib.id
+LIMIT 1
+`
+
+// The cohort a pool moves to when its anchor is withdrawn: another cohort of the anchor's module,
+// semester and programme that holds its own teaching — the foreign key would refuse a covered one —
+// by letter, the order WishHandoverTarget uses, so the answer does not depend on insertion order.
+func (q *Queries) PoolAnchorSuccessorFor(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, poolAnchorSuccessorFor, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const programmeQuotasOfYear = `-- name: ProgrammeQuotasOfYear :many
 SELECT pq.programme_id, pq.study_year, pq.teaching_hours::float8 AS teaching_hours,
        pq.set_at, pq.set_by,
@@ -1745,6 +1876,7 @@ SET covered_by_instance_id = NULL,
     covered_requested_by = NULL,
     covered_accepted_at = NULL,
     covered_accepted_by = NULL,
+    covers_all_tracks = false,
     updated_at = now()
 WHERE id = $1 AND covered_by_instance_id IS NOT NULL
 `
@@ -1819,6 +1951,30 @@ func (q *Queries) RepointGuestsTo(ctx context.Context, arg RepointGuestsToParams
 	return result.RowsAffected(), nil
 }
 
+const repointPoolGuestsTo = `-- name: RepointPoolGuestsTo :execrows
+UPDATE course_instance g
+SET covered_by_instance_id = $1::uuid,
+    updated_at = now()
+WHERE g.covered_by_instance_id = $2::uuid
+  AND g.covers_all_tracks
+`
+
+type RepointPoolGuestsToParams struct {
+	ToInstance   uuid.UUID
+	FromInstance uuid.UUID
+}
+
+// Move the pools anchored at a withdrawing cohort to another cohort of the same programme. Only the
+// anchor moves: the pool meant every cohort before and means every remaining one after, so nothing
+// is asked again and nothing about the guest changes — not its agreement, not its timestamps.
+func (q *Queries) RepointPoolGuestsTo(ctx context.Context, arg RepointPoolGuestsToParams) (int64, error) {
+	result, err := q.db.Exec(ctx, repointPoolGuestsTo, arg.ToInstance, arg.FromInstance)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const requestInstanceCoverage = `-- name: RequestInstanceCoverage :execrows
 UPDATE course_instance g
 SET covered_by_instance_id = h.id,
@@ -1828,16 +1984,18 @@ SET covered_by_instance_id = h.id,
     covered_requested_by = $2::uuid,
     covered_accepted_at = NULL,
     covered_accepted_by = NULL,
+    covers_all_tracks = $3::boolean,
     updated_at = now()
 FROM course_instance h
 WHERE g.id = $1
-  AND h.id = $3::uuid
+  AND h.id = $4::uuid
   AND g.covered_by_instance_id IS NULL
 `
 
 type RequestInstanceCoverageParams struct {
 	ID          uuid.UUID
 	RequestedBy uuid.NullUUID
+	AllTracks   bool
 	HostID      uuid.UUID
 }
 
@@ -1851,7 +2009,12 @@ type RequestInstanceCoverageParams struct {
 // Guarded on there being no link yet: changing where a request points is releasing and asking
 // again, which is two decisions and reads as two.
 func (q *Queries) RequestInstanceCoverage(ctx context.Context, arg RequestInstanceCoverageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, requestInstanceCoverage, arg.ID, arg.RequestedBy, arg.HostID)
+	result, err := q.db.Exec(ctx, requestInstanceCoverage,
+		arg.ID,
+		arg.RequestedBy,
+		arg.AllTracks,
+		arg.HostID,
+	)
 	if err != nil {
 		return 0, err
 	}

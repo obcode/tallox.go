@@ -218,7 +218,7 @@ func (f *fakeDemandStore) SplitInstancePartAcrossTracks(ctx context.Context, par
 // the handshake a caller may write — because everything else about coverage is a statement about
 // rows and is tested against a real database in internal/store.
 
-func (f *fakeDemandStore) RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID) (*domain.CourseInstance, error) {
+func (f *fakeDemandStore) RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID, _ bool) (*domain.CourseInstance, error) {
 	f.writes++
 	return f.CourseInstanceByID(ctx, guestID)
 }
@@ -1289,13 +1289,13 @@ func TestEachSideOfTheCoverageHandshakeWritesItsOwnProgramme(t *testing.T) {
 
 	// Asking is a statement about the asker's own declaration, so the asking lead may make it —
 	// and may point at an instance of a programme they cannot write at all.
-	if _, err := f.service.RequestCoverage(ctx, guestLead, guest.ID, host.ID); err != nil {
+	if _, err := f.service.RequestCoverage(ctx, guestLead, guest.ID, host.ID, false); err != nil {
 		t.Fatalf("the asking programme's lead could not ask: %v", err)
 	}
 	f.store.cover(guest.ID, host.ID, false)
 
 	// The holding programme's lead may not ask on the other's behalf.
-	if _, err := f.service.RequestCoverage(ctx, hostLead, guest.ID, host.ID); !errors.Is(
+	if _, err := f.service.RequestCoverage(ctx, hostLead, guest.ID, host.ID, false); !errors.Is(
 		err, domain.ErrNotYourProgramme) {
 		t.Errorf("the holding programme's lead asked in somebody else's name, answering %v", err)
 	}
@@ -1356,7 +1356,7 @@ func TestALeadOfNeitherProgrammeCannotTouchACoverage(t *testing.T) {
 
 	stranger := lead(principal.KindInteractive, unplannedProgramme)
 
-	if _, err := f.service.RequestCoverage(ctx, stranger, guest.ID, host.ID); !errors.Is(
+	if _, err := f.service.RequestCoverage(ctx, stranger, guest.ID, host.ID, false); !errors.Is(
 		err, domain.ErrNotYourProgramme) {
 		t.Errorf("asking answered %v, want ErrNotYourProgramme", err)
 	}
@@ -1382,7 +1382,7 @@ func TestTheDeansOfficeHoldsBothHalvesOfTheHandshake(t *testing.T) {
 	guest := f.store.add(otherProgramme, policy.PhaseDemandPlanning, 2)
 	dean := testdata.Vier.Actor(principal.KindInteractive, string(policy.RoleDeansOffice))
 
-	if _, err := f.service.RequestCoverage(ctx, dean, guest.ID, host.ID); err != nil {
+	if _, err := f.service.RequestCoverage(ctx, dean, guest.ID, host.ID, false); err != nil {
 		t.Fatalf("the dean's office could not ask: %v", err)
 	}
 	f.store.cover(guest.ID, host.ID, false)

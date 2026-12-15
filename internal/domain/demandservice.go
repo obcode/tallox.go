@@ -800,13 +800,17 @@ func (s *DemandService) SplitPartAcrossTracks(ctx context.Context, actor princip
 // parts, not its assignments, not what it costs. Which is why the caller may point at an instance
 // they have no permission over at all, and why the schema rather than this method decides whether
 // that instance is a legitimate target.
+//
+// allTracks asks for a pool — every cohort of the host's programme — and changes nothing about
+// the permission: it is still a statement about the guest's own declaration, answered by the same
+// one agreement of the holding programme's lead.
 func (s *DemandService) RequestCoverage(ctx context.Context, actor principal.Actor,
-	guestID, hostID uuid.UUID,
+	guestID, hostID uuid.UUID, allTracks bool,
 ) (*CourseInstance, error) {
 	if _, err := s.writable(ctx, actor, guestID); err != nil {
 		return nil, err
 	}
-	return s.store.RequestInstanceCoverage(ctx, guestID, hostID, actor.ID)
+	return s.store.RequestInstanceCoverage(ctx, guestID, hostID, actor.ID, allTracks)
 }
 
 // AcceptCoverage agrees to hold this event for the asking programme as well.

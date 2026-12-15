@@ -280,7 +280,7 @@ func (r *mutationResolver) RequestInstanceCoverage(ctx context.Context, id strin
 		return nil, badRequest("INSTANCE_NOT_FOUND", domain.ErrInstanceNotFound.Error())
 	}
 
-	instance, err := r.Demand.RequestCoverage(ctx, actor, guestID, hostID)
+	instance, err := r.Demand.RequestCoverage(ctx, actor, guestID, hostID, allTracks)
 	if err != nil {
 		return nil, demandUserFacing(actor, err)
 	}

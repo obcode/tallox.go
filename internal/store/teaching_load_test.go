@@ -120,7 +120,7 @@ func TestTeachingLoadCountsACoveredCohortAtZero(t *testing.T) {
 
 	host := f.declareIn(t, storetest.FixtureProgrammeA, "")
 	guest := f.declareSeparatelyIn(t, storetest.FixtureProgrammeB, "")
-	if _, err := f.demand.RequestInstanceCoverage(t.Context(), guest.ID, host.ID, uuid.Nil); err != nil {
+	if _, err := f.demand.RequestInstanceCoverage(t.Context(), guest.ID, host.ID, uuid.Nil, false); err != nil {
 		t.Fatalf("cannot ask to be covered: %v", err)
 	}
 	if _, err := f.demand.AcceptInstanceCoverage(t.Context(), guest.ID, uuid.Nil); err != nil {

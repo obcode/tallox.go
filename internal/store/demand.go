@@ -84,6 +84,7 @@ type instanceRow struct {
 	CoveredByProgrammeTitle    *string
 	CoveredByTrack             *string
 	CoveredByProgrammeSemester *int32
+	CoversAllTracks            bool
 }
 
 func instanceFrom(row instanceRow) domain.CourseInstance {
@@ -110,6 +111,61 @@ func instanceFrom(row instanceRow) domain.CourseInstance {
 	}
 }
 
+// attachCoverageTracks fills InstanceCoverage.Tracks on both sides of every link in the list.
+//
+// From the guest, a pool spans the anchor's programme's cohorts; from the holder, it spans the
+// holder's own — the same set, read off whichever cohort of the holder is at hand.
+func attachCoverageTracks(ctx context.Context, q *Queries, instances []domain.CourseInstance,
+	coversByInstance map[uuid.UUID][]domain.InstanceCoverage,
+) error {
+	var ask []uuid.UUID
+	for i := range instances {
+		if c := instances[i].CoveredBy; c != nil && c.AllTracks && !slices.Contains(ask, c.Instance.ID) {
+			ask = append(ask, c.Instance.ID)
+		}
+		for _, c := range coversByInstance[instances[i].ID] {
+			if c.AllTracks && !slices.Contains(ask, instances[i].ID) {
+				ask = append(ask, instances[i].ID)
+			}
+		}
+	}
+
+	tracksOf := make(map[uuid.UUID][]string, len(ask))
+	if len(ask) > 0 {
+		rows, err := q.CohortTracksFor(ctx, ask)
+		if err != nil {
+			return fmt.Errorf("cannot read the cohorts a pool spans: %w", err)
+		}
+		for _, r := range rows {
+			tracksOf[r.ForInstanceID] = append(tracksOf[r.ForInstanceID], r.Track)
+		}
+	}
+
+	for i := range instances {
+		if c := instances[i].CoveredBy; c != nil {
+			c.Tracks = []string{c.Instance.Track}
+			if c.AllTracks {
+				c.Tracks = nonNilTracks(tracksOf[c.Instance.ID])
+			}
+		}
+		covers := coversByInstance[instances[i].ID]
+		for j := range covers {
+			covers[j].Tracks = []string{instances[i].Track}
+			if covers[j].AllTracks {
+				covers[j].Tracks = nonNilTracks(tracksOf[instances[i].ID])
+			}
+		}
+	}
+	return nil
+}
+
+func nonNilTracks(tracks []string) []string {
+	if tracks == nil {
+		return []string{}
+	}
+	return tracks
+}
+
 // coverageFrom builds the guest's side of the link out of the columns the instance queries carry.
 //
 // The host is filled in as far as one row reaches — its programme, its cohort — and no further.
@@ -133,6 +189,7 @@ func coverageFrom(row instanceRow) *domain.InstanceCoverage {
 	coverage := &domain.InstanceCoverage{
 		Instance:    host,
 		RequestedAt: row.CoveredRequestedAt.Time,
+		AllTracks:   row.CoversAllTracks,
 	}
 	if row.CoveredAcceptedAt.Valid {
 		accepted := row.CoveredAcceptedAt.Time
@@ -432,12 +489,20 @@ func (d *Demand) attach(ctx context.Context, q *Queries, instances []domain.Cour
 				},
 			},
 			RequestedAt: c.CoveredRequestedAt.Time,
+			AllTracks:   c.CoversAllTracks,
 		}
 		if c.CoveredAcceptedAt.Valid {
 			accepted := c.CoveredAcceptedAt.Time
 			coverage.AcceptedAt = &accepted
 		}
-		coversByInstance[c.ForInstanceID.UUID] = append(coversByInstance[c.ForInstanceID.UUID], coverage)
+		coversByInstance[c.ForInstanceID] = append(coversByInstance[c.ForInstanceID], coverage)
+	}
+
+	// What each link spans. One cohort for an ordinary link, the holder's cohorts for a pool —
+	// read now rather than stored, so cohorts the holder adds or withdraws are reflected at once.
+	// The statement only runs where a pool is in the list, which is rare.
+	if err := attachCoverageTracks(ctx, q, instances, coversByInstance); err != nil {
+		return err
 	}
 
 	// The same offering, declared by somebody else and held there. One statement for the whole
@@ -1567,6 +1632,12 @@ func promoteCoverageSuccessor(ctx context.Context, q *Queries, hostID uuid.UUID)
 		return nil, fmt.Errorf("cannot lock the cohorts: %w", err)
 	}
 
+	// A pool anchored here is not promoted while the holder has another cohort: it meant all of
+	// them, so it simply goes on meaning the remaining ones.
+	if err := repointPoolGuests(ctx, q, hostID); err != nil {
+		return nil, err
+	}
+
 	successor, err := q.CoverageSuccessorFor(ctx, uuid.NullUUID{UUID: hostID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Nobody's demand hangs off it; an ordinary withdrawal.
@@ -1613,6 +1684,30 @@ func promoteCoverageSuccessor(ctx context.Context, q *Queries, hostID uuid.UUID)
 			ID: successor.ProgrammeID, Code: successor.ProgrammeCode, Title: successor.ProgrammeTitle,
 		},
 	}, nil
+}
+
+// repointPoolGuests moves the pools anchored at a withdrawing cohort to another cohort of the same
+// programme, module and semester that holds its own teaching.
+//
+// Only the reference moves: the agreement, its timestamps and the guest's (absent) parts stay as
+// they are, because the pool covered every cohort before and covers every remaining one after.
+// Where no such cohort is left — the holder's last one is going — nothing happens here and the
+// ordinary promotion takes over, exactly as for a one-to-one link.
+func repointPoolGuests(ctx context.Context, q *Queries, hostID uuid.UUID) error {
+	target, err := q.PoolAnchorSuccessorFor(ctx, hostID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot find the cohort to anchor a pool at: %w", err)
+	}
+	if _, err := q.RepointPoolGuestsTo(ctx, RepointPoolGuestsToParams{
+		FromInstance: hostID,
+		ToInstance:   target,
+	}); err != nil {
+		return fmt.Errorf("cannot move a pool to another cohort: %w", err)
+	}
+	return nil
 }
 
 // unshareBeforeHandover gives a withdrawing cohort's own siblings back whatever it was holding for
@@ -1750,9 +1845,12 @@ func coupleIfHostExists(ctx context.Context, q *Queries, instanceID uuid.UUID,
 // programme, not itself covered, all four in one composite foreign key. The checks below exist to
 // turn its refusal into a sentence that names the repair — the key is what makes them true, and
 // they cannot come to disagree with it because they are read from the same row it points at.
-func (d *Demand) RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID) (
-	*domain.CourseInstance, error,
-) {
+//
+// With allTracks it is a pool: hostID names one cohort of the holder (the anchor) and the request
+// is for all of them. The same checks apply to the anchor, and the same agreement answers it.
+func (d *Demand) RequestInstanceCoverage(ctx context.Context, guestID, hostID, by uuid.UUID,
+	allTracks bool,
+) (*domain.CourseInstance, error) {
 	if guestID == hostID {
 		return nil, domain.ErrCoverageSelf
 	}
@@ -1798,6 +1896,7 @@ func (d *Demand) RequestInstanceCoverage(ctx context.Context, guestID, hostID, b
 		ID:          guestID,
 		HostID:      hostID,
 		RequestedBy: nullUUID(nonNilUUID(by)),
+		AllTracks:   allTracks,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cannot record the request: %w", err)
@@ -2124,6 +2223,7 @@ func (d *Demand) CopyDemand(ctx context.Context, from, to domain.Semester, progr
 		hostModule uuid.UUID
 		hostProgID uuid.UUID
 		hostTrack  string
+		allTracks  bool
 	}
 	var pending []pendingCoverage
 
@@ -2192,6 +2292,7 @@ func (d *Demand) CopyDemand(ctx context.Context, from, to domain.Semester, progr
 				hostModule: source.ModuleID,
 				hostProgID: c.HostProgrammeID,
 				hostTrack:  c.HostTrack,
+				allTracks:  c.CoversAllTracks,
 			})
 		}
 
@@ -2216,12 +2317,25 @@ func (d *Demand) CopyDemand(ctx context.Context, from, to domain.Semester, progr
 	// write. Carrying the request forward is what keeps the copied cohort from silently growing
 	// its own teaching back.
 	for _, p := range pending {
-		hostID, err := q.InstanceByIdentity(ctx, InstanceByIdentityParams{
-			SemesterID:  to.ID,
-			ModuleID:    p.hostModule,
-			ProgrammeID: p.hostProgID,
-			Track:       p.hostTrack,
-		})
+		var hostID uuid.UUID
+		var err error
+		if p.allTracks {
+			// A pool is carried as a pool: it meant every cohort, so any cohort of the holder in
+			// the target will do as its anchor, last year's first.
+			hostID, err = q.PoolAnchorInSemester(ctx, PoolAnchorInSemesterParams{
+				SemesterID:  to.ID,
+				ModuleID:    p.hostModule,
+				ProgrammeID: p.hostProgID,
+				Track:       p.hostTrack,
+			})
+		} else {
+			hostID, err = q.InstanceByIdentity(ctx, InstanceByIdentityParams{
+				SemesterID:  to.ID,
+				ModuleID:    p.hostModule,
+				ProgrammeID: p.hostProgID,
+				Track:       p.hostTrack,
+			})
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The other programme has not declared this module in the target semester yet. The
 			// copied cohort arrives with no parts, and the count is what says so — building parts
@@ -2237,6 +2351,7 @@ func (d *Demand) CopyDemand(ctx context.Context, from, to domain.Semester, progr
 			ID:          p.guestID,
 			HostID:      hostID,
 			RequestedBy: nullUUID(nonNilUUID(by)),
+			AllTracks:   p.allTracks,
 		})
 		if err != nil {
 			return counts, fmt.Errorf("cannot carry the coverage forward: %w", err)

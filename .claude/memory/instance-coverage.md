@@ -209,3 +209,32 @@ darf in der Rückzugs-Bestätigung deshalb nicht versprechen, dass jemand übern
 `covered_since` statt der vier Spalten, und `acceptInstanceCoverage` entfernen — beides erst, wenn
 ein Breaking Change erlaubt ist. Solange der manuelle Weg den Handschlag behält, ist ohnehin
 nichts davon überflüssig.
+
+## Pool: alle Züge des Gastgebers (2026-12-15, Issue 76)
+
+Seminare und Wahlfächer sind für den Gast-Studiengang oft ein **Pool**: die Studierenden wählen
+frei aus allen Zügen des Gastgebers. Gebaut als **Anker + Flag**, ohne neue Tabelle
+(Migration `20261215133715_coverage_pool.sql`):
+
+- `course_instance.covers_all_tracks` am Gast, CHECK „nur mit Verweis“. Der Verweis zeigt auf
+  einen Zug (Anker), der FK prüft wie immer alle vier Invarianten gegen ihn. Gemeint sind alle
+  ungedeckten Züge von (Semester, Modul, Studiengang des Ankers) — auch später angelegte, ohne
+  neue Zustimmung (Olli, Plan zu #76).
+- API: `requestInstanceCoverage(..., allTracks: Boolean! = false)`,
+  `InstanceCoverage.allTracks`, `InstanceCoverage.tracks` (beim Lesen berechnet, `CohortTracksFor`).
+  `covers` listet einen Pool an **jedem** ungedeckten Zug des Gastgebers (`CoveringInstancesFor`
+  joint über die Gruppe, `for_instance_id` ist jetzt `h.id`).
+- `borrowedParts` eines Pool-Gastes = Teile **aller** Gastgeber-Züge (er besucht, was er wählt);
+  der dritte Zweig (geteilte Vorlesung der Geschwister) bleibt für Pools aus, sonst doppelt.
+- **Rückzug des Ankers:** `repointPoolGuests` am Anfang von `promoteCoverageSuccessor` hängt nur
+  den Verweis auf den nächsten ungedeckten Zug (nach Buchstabe) um; Zusage und Zeitstempel bleiben.
+  Erst beim letzten Zug greift die Beförderung, `ReleaseInstanceCoverage` setzt das Flag zurück.
+  Absichtlich *in* `promoteCoverageSuccessor`, damit jeder Rückzugspfad (auch #77) es bekommt.
+- **Kopie:** Anfrage + Flag, nie Zusage; Anker im Ziel per `PoolAnchorInSemester` (gleicher Zug
+  zuerst, sonst irgendein ungedeckter).
+- **Stundenplan-Schnappschuss:** `coverage` heißt für Pools `pool:<programme_id>`, damit das
+  Wandern des Ankers kein „geändert seit Übernahme“ auslöst.
+- Unverändert: ZPA-Export v1 (`coveredBy.instanceId` = Anker, `attends` = alle Pool-Teile), SWS
+  (Gast ohne Teile), Wünsche am Gast bleiben (Plan, offene Frage 1).
+
+Tests: `internal/store/coverage_pool_test.go`, `bootstrap/coverage_pool_test.go`.

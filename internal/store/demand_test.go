@@ -2436,6 +2436,10 @@ func TestTheCiEListingFollowsItsCohorts(t *testing.T) {
 		}
 		out := []bool{}
 		for _, i := range instances {
+			// A course in English runs in English, however the cohort came by its listing.
+			if i.CiE && !i.TaughtInEnglish() {
+				t.Errorf("cohort %q of %s is listed but runs in German", i.Track, semester)
+			}
 			out = append(out, i.CiE)
 		}
 		return out
@@ -2457,8 +2461,8 @@ func TestTheCiEListingFollowsItsCohorts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing gave %v", err)
 	}
-	if !instance.CiE || instance.TaughtInEnglish() {
-		t.Errorf("the listing is CiE %v and English %v, want listed and still German",
+	if !instance.CiE || !instance.TaughtInEnglish() || instance.EnglishOverride == nil {
+		t.Errorf("the listing is CiE %v and English %v, want listed and switched to English",
 			instance.CiE, instance.TaughtInEnglish())
 	}
 	expect(f.semester.Code, true)
@@ -2503,6 +2507,75 @@ func TestTheCiEListingFollowsItsCohorts(t *testing.T) {
 		t.Fatalf("copying gave %v", err)
 	}
 	expect(f.semester.Code, true)
+}
+
+// A course in English runs in English, held by the statements themselves: listing switches the
+// language the way the format stores it, taking a cohort off the list leaves the language, and the
+// format statement does not write German onto a listed cohort even when the service's check was
+// passed before the listing arrived.
+func TestAListedCohortRunsInEnglish(t *testing.T) {
+	t.Parallel()
+
+	f := newDemandFixture(t)
+	ctx := t.Context()
+	instance := f.declareIn(t, storetest.FixtureProgrammeA, "")
+
+	// Of an English module whose override says German: the override goes, the catalogue holds.
+	if _, err := f.schema.Pool.Exec(ctx,
+		`UPDATE module SET teaching_language = 'EN' WHERE id = $1`, f.module); err != nil {
+		t.Fatalf("cannot make the module English: %v", err)
+	}
+	german := false
+	if _, err := f.demand.SetCourseInstanceFormat(ctx, instance.ID, domain.DeliveryWeekly,
+		&german); err != nil {
+		t.Fatalf("setting German gave %v", err)
+	}
+	listed, err := f.demand.SetCourseInstanceCiE(ctx, instance.ID, true)
+	if err != nil {
+		t.Fatalf("listing gave %v", err)
+	}
+	if !listed.TaughtInEnglish() || listed.EnglishOverride != nil {
+		t.Errorf("listed under an English catalogue: English %v, override %v; want English as the "+
+			"catalogue says", listed.TaughtInEnglish(), listed.EnglishOverride)
+	}
+
+	// German is not written onto a listed cohort, neither as false nor as the catalogue's German.
+	if _, err := f.demand.SetCourseInstanceFormat(ctx, instance.ID, domain.DeliveryBlock,
+		&german); !errors.Is(err, domain.ErrCiENeedsEnglish) {
+		t.Errorf("German on a listed cohort gave %v, want ErrCiENeedsEnglish", err)
+	}
+	if _, err := f.schema.Pool.Exec(ctx,
+		`UPDATE module SET teaching_language = 'DE' WHERE id = $1`, f.module); err != nil {
+		t.Fatalf("cannot make the module German: %v", err)
+	}
+	if _, err := f.demand.SetCourseInstanceCiE(ctx, instance.ID, true); err != nil {
+		t.Fatalf("listing again gave %v", err)
+	}
+	if _, err := f.demand.SetCourseInstanceFormat(ctx, instance.ID, domain.DeliveryBlock,
+		nil); !errors.Is(err, domain.ErrCiENeedsEnglish) {
+		t.Errorf("the German catalogue on a listed cohort gave %v, want ErrCiENeedsEnglish", err)
+	}
+	after, err := f.demand.CourseInstanceByID(ctx, instance.ID)
+	if err != nil {
+		t.Fatalf("cannot read the cohort: %v", err)
+	}
+	if after.Delivery != domain.DeliveryWeekly || !after.TaughtInEnglish() {
+		t.Errorf("a refused format took effect: %s, English %v", after.Delivery, after.TaughtInEnglish())
+	}
+
+	// Off the list, the language stays, and German is possible again.
+	off, err := f.demand.SetCourseInstanceCiE(ctx, instance.ID, false)
+	if err != nil {
+		t.Fatalf("taking off the list gave %v", err)
+	}
+	if off.CiE || !off.TaughtInEnglish() {
+		t.Errorf("off the list: CiE %v, English %v; want off and still English", off.CiE,
+			off.TaughtInEnglish())
+	}
+	if _, err := f.demand.SetCourseInstanceFormat(ctx, instance.ID, domain.DeliveryWeekly,
+		nil); err != nil {
+		t.Errorf("German off the list gave %v", err)
+	}
 }
 
 // Who teaches a cohort, for the lecturer's half of the CiE rule: a part of it assigned to the

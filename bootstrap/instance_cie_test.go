@@ -45,8 +45,9 @@ func TestBothLeadsAndTheDeansOfficeListACohortAsCiE(t *testing.T) {
 		var out struct{ SetCourseInstanceCiE cieOut }
 		graphqltest.New(f.handler).AsUser(step.who.Mail).MustQuery(t, setCiEMutation,
 			map[string]any{"id": f.instance, "cie": step.cie}, &out)
-		// The listing leaves the language alone: the fixture's module is German, and stays so.
-		if got := out.SetCourseInstanceCiE; got.Cie != step.cie || got.TaughtInEnglish {
+		// A course in English runs in English: listing the fixture's German cohort switches it, and
+		// taking it off the list leaves the language as it is.
+		if got := out.SetCourseInstanceCiE; got.Cie != step.cie || !got.TaughtInEnglish {
 			t.Errorf("%s set CiE %v and got %+v", step.who.Name, step.cie, got)
 		}
 	}

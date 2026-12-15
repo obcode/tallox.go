@@ -488,7 +488,7 @@ SET note = $2,
     updated_at = now()
 WHERE id = $1;
 
--- name: UpdateCourseInstanceFormat :exec
+-- name: UpdateCourseInstanceFormat :execrows
 -- How a cohort is taught: in a block or across the semester, and whether in English.
 --
 -- On its own for the same reason as the note: nothing else that writes a cohort has these to
@@ -496,13 +496,20 @@ WHERE id = $1;
 -- module — NULLIF turns "English, and the catalogue says English" into "as the catalogue says",
 -- so that a later correction of the catalogue still reaches this cohort. A NULL argument is the
 -- explicit "as the catalogue says".
+--
+-- A course in English runs in English (decided 2026-12-15): on a cohort listed as CiE, a language
+-- that comes out German is not written, and no row is the caller's CIE_NEEDS_ENGLISH. The service
+-- refuses the same before it gets here; the condition in the statement is what holds when a
+-- listing arrives between that read and this write.
 UPDATE course_instance ci
 SET delivery = sqlc.arg('delivery'),
     taught_in_english = NULLIF(sqlc.narg('taught_in_english')::boolean,
                                COALESCE(m.teaching_language = 'EN', false)),
     updated_at = now()
 FROM module m
-WHERE ci.id = sqlc.arg('id') AND m.id = ci.module_id;
+WHERE ci.id = sqlc.arg('id') AND m.id = ci.module_id
+  AND (NOT ci.cie
+       OR COALESCE(sqlc.narg('taught_in_english')::boolean, m.teaching_language = 'EN', false));
 
 -- name: UpdateCourseInstanceCiE :exec
 -- Whether a cohort is listed as a course in English (CiE).
@@ -510,10 +517,23 @@ WHERE ci.id = sqlc.arg('id') AND m.id = ci.module_id;
 -- On its own for the same reason as the format: nothing else that writes a cohort has it to
 -- state. Unlike the language there is no catalogue default to compare against — the listing is
 -- always somebody's decision.
-UPDATE course_instance
-SET cie = sqlc.arg('cie'),
+--
+-- A course in English runs in English (decided 2026-12-15): listing a cohort that runs in German
+-- switches its language to English in the same statement. Stored the way UpdateCourseInstanceFormat
+-- stores it — a value equal to the catalogue's is NULL, "as the catalogue says" — so a cohort of an
+-- English module whose override said German loses the override rather than gaining a second one.
+-- Taking a cohort off the list leaves its language alone.
+UPDATE course_instance ci
+SET cie = sqlc.arg('cie')::boolean,
+    taught_in_english = CASE
+        WHEN sqlc.arg('cie')::boolean
+         AND NOT COALESCE(ci.taught_in_english, m.teaching_language = 'EN', false)
+        THEN NULLIF(true, COALESCE(m.teaching_language = 'EN', false))
+        ELSE ci.taught_in_english
+    END,
     updated_at = now()
-WHERE id = sqlc.arg('id');
+FROM module m
+WHERE ci.id = sqlc.arg('id') AND m.id = ci.module_id;
 
 -- name: UpdateCourseInstanceTopic :exec
 -- Which seminar a cohort of an umbrella module is. NULL takes the topic away.

@@ -16,6 +16,11 @@ import (
 const adoptCiEOffers = `-- name: AdoptCiEOffers :execrows
 UPDATE course_instance ci
 SET cie = true,
+    taught_in_english = CASE
+        WHEN NOT COALESCE(ci.taught_in_english, m.teaching_language = 'EN', false)
+        THEN NULLIF(true, COALESCE(m.teaching_language = 'EN', false))
+        ELSE ci.taught_in_english
+    END,
     updated_at = now()
 FROM module m, semester sem
 WHERE m.id = ci.module_id
@@ -80,6 +85,9 @@ type AdoptCiEOffersParams struct {
 // since. "Holds a part of the cohort" is TeachesCourseInstance's reading: a lecture shared with
 // the parallel cohorts counts for each of them, so an offer on IF1B is adopted by whoever gives the
 // one lecture that sits on IF1A.
+//
+// A course in English runs in English (decided 2026-12-15): a cohort listed here that runs in
+// German switches to English with it, stored as UpdateCourseInstanceCiE stores it.
 func (q *Queries) AdoptCiEOffers(ctx context.Context, arg AdoptCiEOffersParams) (int64, error) {
 	result, err := q.db.Exec(ctx, adoptCiEOffers, arg.SemesterID, arg.AssignmentID)
 	if err != nil {

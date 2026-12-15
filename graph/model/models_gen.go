@@ -662,6 +662,8 @@ type CourseInstance struct {
 	Delivery domain.Delivery `json:"delivery"`
 	// Whether this cohort is taught in English: what somebody decided for it, else the module's
 	// default language in the examination office's catalogue, else `false`.
+	//
+	// Always `true` for a cohort listed as a course in English (`cie`).
 	TaughtInEnglish bool `json:"taughtInEnglish"`
 	// Whether `taughtInEnglish` is a decision about this cohort rather than the catalogue's default.
 	//
@@ -670,8 +672,10 @@ type CourseInstance struct {
 	TaughtInEnglishOverridden bool `json:"taughtInEnglishOverridden"`
 	// Whether this cohort is listed as a course in English (CiE): an explicit listing.
 	//
-	// Not the same as `taughtInEnglish`. A cohort may run in English without being listed, and the
-	// listing is what the faculty offers as a course in English. `false` unless somebody set it
+	// Not the same as `taughtInEnglish`, but it implies it: a listed cohort is taught in English.
+	// Listing a cohort switches its language to English, and its language cannot be set to German
+	// while it is listed. A cohort may run in English without being listed, and the listing is what
+	// the faculty offers as a course in English. `false` unless somebody set it
 	// (`setCourseInstanceCiE`) or the person who holds a part of the cohort offered it with the wish
 	// (`Wish.cie`) — that offer is adopted when the assignments are published, and on every new
 	// assignment after that, never before: the listing is public and the assignment is not.
@@ -2009,8 +2013,8 @@ type Wish struct {
 	TrackLimit *int `json:"trackLimit,omitempty"`
 	// The owner's offer to give the cohort as a course in English (CiE). No criterion of the
 	// assignment. Once the owner holds a part of the cohort and the assignments are published, the
-	// offer is adopted: the cohort is listed (`CourseInstance.cie`), and the owner may take it off the
-	// list again with `setCourseInstanceCiE`. Before that it lists nothing.
+	// offer is adopted: the cohort is listed (`CourseInstance.cie`) and so taught in English, and the
+	// owner may take it off the list again with `setCourseInstanceCiE`. Before that it lists nothing.
 	//
 	// Visible wherever the wish is, like `priority`.
 	Cie bool `json:"cie"`

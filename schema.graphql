@@ -1239,6 +1239,8 @@ type CourseInstance {
   """
   Whether this cohort is taught in English: what somebody decided for it, else the module's
   default language in the examination office's catalogue, else `false`.
+
+  Always `true` for a cohort listed as a course in English (`cie`).
   """
   taughtInEnglish: Boolean!
   """
@@ -1251,8 +1253,10 @@ type CourseInstance {
   """
   Whether this cohort is listed as a course in English (CiE): an explicit listing.
 
-  Not the same as `taughtInEnglish`. A cohort may run in English without being listed, and the
-  listing is what the faculty offers as a course in English. `false` unless somebody set it
+  Not the same as `taughtInEnglish`, but it implies it: a listed cohort is taught in English.
+  Listing a cohort switches its language to English, and its language cannot be set to German
+  while it is listed. A cohort may run in English without being listed, and the listing is what
+  the faculty offers as a course in English. `false` unless somebody set it
   (`setCourseInstanceCiE`) or the person who holds a part of the cohort offered it with the wish
   (`Wish.cie`) — that offer is adopted when the assignments are published, and on every new
   assignment after that, never before: the listing is public and the assignment is not.
@@ -2948,8 +2952,12 @@ type Mutation {
   English only where the module description names it (`Module.englishPossible`). A cohort that
   already runs in English keeps it when its delivery is saved.
 
+  A cohort listed as a course in English (`CourseInstance.cie`) runs in English: a language that
+  comes out German — `false`, or `null` where the catalogue says German — is refused with
+  `CIE_NEEDS_ENGLISH`. Take it off the list first (`setCourseInstanceCiE`).
+
   Refusals: `INSTANCE_NOT_FOUND`, `NOT_YOUR_SUBJECT`, `ASSIGNMENT_PHASE_CLOSED`,
-  `ENGLISH_NOT_OFFERED`.
+  `ENGLISH_NOT_OFFERED`, `CIE_NEEDS_ENGLISH`.
   """
   setCourseInstanceFormat(
     """
@@ -2975,9 +2983,14 @@ type Mutation {
   Listing needs a module whose description names English (`Module.englishPossible`); taking a
   cohort off the list never does.
 
+  A course in English runs in English: listing a cohort that runs in German sets
+  `taughtInEnglish` as well, in the same write — also for a lecturer, who otherwise does not set
+  the language. Taking a cohort off the list leaves its language as it is.
+
   Not the only way a cohort gets listed: an offer made with the wish (`Wish.cie`) is adopted once
   its owner holds a part of the cohort and the assignments are published (`publishAssignments`).
-  A cohort taken off the list here stays off until somebody new comes onto it.
+  A cohort taken off the list here stays off until somebody new comes onto it. An adopted listing
+  sets the language to English like one set here.
 
   Refusals: `INSTANCE_NOT_FOUND`, `NOT_YOUR_SUBJECT`, `ASSIGNMENT_PHASE_CLOSED`,
   `ENGLISH_NOT_OFFERED`.
@@ -3827,7 +3840,8 @@ type Mutation {
   **There is no way back.** Calling it twice is not an error and does not move the timestamp.
 
   The first call also lists as a course in English (`CourseInstance.cie`) every cohort whose holder
-  offered that with the wish (`Wish.cie`). A second call does not repeat that.
+  offered that with the wish (`Wish.cie`), and so sets it to English. A second call does not repeat
+  that.
 
   `@fullReach` like `publishWishes`: it cannot be undone and is the moment a confidentiality rule
   stops applying, so a plain token does not get it; a token minted with `fullReach` does.
@@ -6687,8 +6701,8 @@ type Wish {
   """
   The owner's offer to give the cohort as a course in English (CiE). No criterion of the
   assignment. Once the owner holds a part of the cohort and the assignments are published, the
-  offer is adopted: the cohort is listed (`CourseInstance.cie`), and the owner may take it off the
-  list again with `setCourseInstanceCiE`. Before that it lists nothing.
+  offer is adopted: the cohort is listed (`CourseInstance.cie`) and so taught in English, and the
+  owner may take it off the list again with `setCourseInstanceCiE`. Before that it lists nothing.
 
   Visible wherever the wish is, like `priority`.
   """

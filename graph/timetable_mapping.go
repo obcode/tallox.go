@@ -22,6 +22,8 @@ func timetableError(err error) error {
 		return badRequest("NOTE_TOO_LONG", err.Error())
 	case errors.Is(err, domain.ErrInstanceNotFound):
 		return refusal("INSTANCE_NOT_FOUND", err.Error())
+	case errors.Is(err, domain.ErrAssignmentNotFound):
+		return refusal("ASSIGNMENT_NOT_FOUND", err.Error())
 	case semesterRefusal(err) != nil:
 		return semesterRefusal(err)
 	default:
@@ -44,6 +46,11 @@ func timetableModel(t domain.Timetable) *model.Timetable {
 	out.Notes = make([]*model.TimetableNote, 0, len(t.Notes))
 	for _, n := range t.Notes {
 		out.Notes = append(out.Notes, timetableNoteModel(n))
+	}
+	out.AssignmentNotes = make([]*model.TimetableAssignmentNote, 0, len(t.AssignmentNotes))
+	for _, n := range t.AssignmentNotes {
+		out.AssignmentNotes = append(out.AssignmentNotes,
+			&model.TimetableAssignmentNote{AssignmentID: n.AssignmentID.String(), Done: n.Done})
 	}
 	return out
 }

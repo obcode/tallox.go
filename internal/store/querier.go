@@ -466,6 +466,9 @@ type Querier interface {
 	// an administrator sets up a group, and a colleague says which subjects they work in. Both write
 	// this table and neither may quietly rewrite the other's rows.
 	ClearSubjectGroupsOfPerson(ctx context.Context, personID uuid.UUID) error
+	// Take the tick back. Answers whether the assignment is one of the semester's with a note, ticked
+	// or not — the same question as setting it, so both refuse alike.
+	ClearTimetableAssignmentNoteDone(ctx context.Context, arg ClearTimetableAssignmentNoteDoneParams) (bool, error)
 	// Take the mark back. Answers whether the instance is one of this semester's, marked or not, so
 	// that clearing an unmarked instance is not an error and an unknown one is.
 	ClearTimetableTransfer(ctx context.Context, arg ClearTimetableTransferParams) (bool, error)
@@ -1847,6 +1850,9 @@ type Querier interface {
 	// updated_at stays put when nothing changed, so retiring a group that is already retired does not
 	// make the row look edited.
 	SetSubjectGroupActive(ctx context.Context, arg SetSubjectGroupActiveParams) (SetSubjectGroupActiveRow, error)
+	// Tick off the note of one assignment of the semester, as it reads now. No row back means the
+	// assignment is not one of the semester's or has no note.
+	SetTimetableAssignmentNoteDone(ctx context.Context, arg SetTimetableAssignmentNoteDoneParams) (uuid.UUID, error)
 	// Write the note of one instance of the semester. No row back means the instance is not one of
 	// the semester's.
 	SetTimetableNote(ctx context.Context, arg SetTimetableNoteParams) (SetTimetableNoteRow, error)
@@ -2007,6 +2013,10 @@ type Querier interface {
 	// is the row the dean's office is looking for — and any other programme only when its instances
 	// hold teaching here.
 	TeachingLoadByProgramme(ctx context.Context, semester string) ([]TeachingLoadByProgrammeRow, error)
+	// Every assignment of the semester with a note, and whether the timetabling office has ticked that
+	// note off as it reads now (migration 20261217210000). The note itself is Assignment.note; this
+	// answers only the tick. Behind policy.MayReadTimetable like the rest of the view.
+	TimetableAssignmentNotesOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableAssignmentNotesOfSemesterRow, error)
 	// Every note of a semester (migration 20261129180000). Behind policy.MayReadTimetable like the rest
 	// of the view.
 	TimetableNotesOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableNotesOfSemesterRow, error)

@@ -4097,6 +4097,27 @@ type Mutation {
     done: Boolean!
   ): TimetableNote! @fullReach @scope(area: PLANNING, verb: WRITE)
   """
+  Tick off the note a subject group lead wrote on an assignment, as it reads now, or take the tick
+  back. For TIMETABLER alone, in every phase; the dean's office reads the ticks and sets none.
+
+  Refusals: `FORBIDDEN` for anybody else, `ASSIGNMENT_NOT_FOUND` when the assignment is not one of
+  the semester's or its note is empty — both alike.
+  """
+  setTimetableAssignmentNoteDone(
+    """
+    Four digits, a hyphen and SS or WS.
+    """
+    semester: String!
+    """
+    The assignment.
+    """
+    assignment: ID!
+    """
+    Whether it is done.
+    """
+    done: Boolean!
+  ): TimetableAssignmentNote! @fullReach @scope(area: PLANNING, verb: WRITE)
+  """
   Register your interest in an instance, or change it.
 
   Yours only: there is no argument for whose it is. Registering twice for the same instance is not
@@ -5733,7 +5754,7 @@ enum Role {
   examination office's system. Reads every assignment of every programme — before publication too,
   with full reach — and the timetable view (`timetable`), and marks which course instances it has
   transferred (`markTimetableTransferred`, `clearTimetableTransfer`), with a note per instance
-  (`setTimetableNote`). Held alone it reads no other people's wishes, desired or assigned teaching
+  (`setTimetableNote`), and ticks off the notes on assignments (`setTimetableAssignmentNoteDone`). Held alone it reads no other people's wishes, desired or assigned teaching
   hours, not even published ones, and writes nothing else (`TIMETABLER_READS_ONLY`); the one
   subscription it may make is `TIMETABLE_CHANGED`. Faculty-wide and permanent.
   """
@@ -5860,6 +5881,7 @@ enum ScopeArea {
   # assignments, and the mark's refusals answer which instances a semester holds.
 
   `timetable`, `markTimetableTransferred`, `clearTimetableTransfer`, `setTimetableNote`,
+  `setTimetableAssignmentNoteDone`,
 
   # Announcements: reading them is open to every door, previewing and sending is
   # @interactiveOnly — a mail to the faculty in somebody's name belongs to a sign-in.
@@ -6552,6 +6574,28 @@ type Timetable {
   Every note of the semester, one per course instance that has one, in no particular order.
   """
   notes: [TimetableNote!]!
+  """
+  Every assignment of the semester whose note is not empty, with whether the timetabling office has
+  ticked that note off, in no particular order. Never a wish's note: that reaches the office only
+  when a subject group lead copies it into the assignment.
+  """
+  assignmentNotes: [TimetableAssignmentNote!]!
+}
+"""
+The timetabling office's tick on the note a subject group lead wrote on an assignment
+(`Assignment.note`). The note itself is read through `assignments` like every other field of the
+row; this says whether the office has dealt with it. It holds while the note reads as it did when it
+was ticked off: a note rewritten afterwards is open again.
+"""
+type TimetableAssignmentNote {
+  """
+  The assignment, the same id as `Assignment.id`.
+  """
+  assignmentId: ID!
+  """
+  Whether the note, as it reads now, is ticked off.
+  """
+  done: Boolean!
 }
 """
 One aspect of a course instance that has changed since it was marked as transferred.

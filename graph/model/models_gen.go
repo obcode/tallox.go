@@ -1936,6 +1936,21 @@ type Timetable struct {
 	Transfers []*TimetableTransfer `json:"transfers"`
 	// Every note of the semester, one per course instance that has one, in no particular order.
 	Notes []*TimetableNote `json:"notes"`
+	// Every assignment of the semester whose note is not empty, with whether the timetabling office has
+	// ticked that note off, in no particular order. Never a wish's note: that reaches the office only
+	// when a subject group lead copies it into the assignment.
+	AssignmentNotes []*TimetableAssignmentNote `json:"assignmentNotes"`
+}
+
+// The timetabling office's tick on the note a subject group lead wrote on an assignment
+// (`Assignment.note`). The note itself is read through `assignments` like every other field of the
+// row; this says whether the office has dealt with it. It holds while the note reads as it did when it
+// was ticked off: a note rewritten afterwards is open again.
+type TimetableAssignmentNote struct {
+	// The assignment, the same id as `Assignment.id`.
+	AssignmentID string `json:"assignmentId"`
+	// Whether the note, as it reads now, is ticked off.
+	Done bool `json:"done"`
 }
 
 // The timetabling office's note on one course instance: a text for itself — a room to settle, block

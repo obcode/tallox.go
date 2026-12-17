@@ -541,6 +541,7 @@ type ComplexityRoot struct {
 		SetSubjectGroupMembers            func(childComplexity int, id string, personIds []string) int
 		SetTeacherAdmitted                func(childComplexity int, teacherID string, admitted bool) int
 		SetTeacherCompetence              func(childComplexity int, moduleID string, teacherID string, level domain.CompetenceLevel, note *string) int
+		SetTimetableAssignmentNoteDone    func(childComplexity int, semester string, assignment string, done bool) int
 		SetTimetableNote                  func(childComplexity int, semester string, courseInstance string, body string, done bool) int
 		SetWish                           func(childComplexity int, courseInstanceID string, priority domain.WishPriority, note *string, cie bool, shareHours *int) int
 		SetWishTrackLimit                 func(childComplexity int, courseInstanceID string, maxTracks *int) int
@@ -832,6 +833,7 @@ type ComplexityRoot struct {
 	}
 
 	Timetable struct {
+		AssignmentNotes      func(childComplexity int) int
 		AssignmentsPublished func(childComplexity int) int
 		Notes                func(childComplexity int) int
 		Programmes           func(childComplexity int) int
@@ -839,6 +841,11 @@ type ComplexityRoot struct {
 		ReviewsComplete      func(childComplexity int) int
 		Semester             func(childComplexity int) int
 		Transfers            func(childComplexity int) int
+	}
+
+	TimetableAssignmentNote struct {
+		AssignmentID func(childComplexity int) int
+		Done         func(childComplexity int) int
 	}
 
 	TimetableNote struct {
@@ -3536,6 +3543,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetTeacherCompetence(childComplexity, args["moduleId"].(string), args["teacherId"].(string), args["level"].(domain.CompetenceLevel), args["note"].(*string)), true
+	case "Mutation.setTimetableAssignmentNoteDone":
+		if e.ComplexityRoot.Mutation.SetTimetableAssignmentNoteDone == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setTimetableAssignmentNoteDone_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetTimetableAssignmentNoteDone(childComplexity, args["semester"].(string), args["assignment"].(string), args["done"].(bool)), true
 	case "Mutation.setTimetableNote":
 		if e.ComplexityRoot.Mutation.SetTimetableNote == nil {
 			break
@@ -5165,6 +5183,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeachingLoadShare.TeachingHours(childComplexity), true
 
+	case "Timetable.assignmentNotes":
+		if e.ComplexityRoot.Timetable.AssignmentNotes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Timetable.AssignmentNotes(childComplexity), true
 	case "Timetable.assignmentsPublished":
 		if e.ComplexityRoot.Timetable.AssignmentsPublished == nil {
 			break
@@ -5207,6 +5231,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Timetable.Transfers(childComplexity), true
+
+	case "TimetableAssignmentNote.assignmentId":
+		if e.ComplexityRoot.TimetableAssignmentNote.AssignmentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableAssignmentNote.AssignmentID(childComplexity), true
+	case "TimetableAssignmentNote.done":
+		if e.ComplexityRoot.TimetableAssignmentNote.Done == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TimetableAssignmentNote.Done(childComplexity), true
 
 	case "TimetableNote.body":
 		if e.ComplexityRoot.TimetableNote.Body == nil {
@@ -9643,6 +9680,7 @@ enum ScopeArea {
   # assignments, and the mark's refusals answer which instances a semester holds.
 
   ` + "`" + `timetable` + "`" + `, ` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `, ` + "`" + `setTimetableNote` + "`" + `,
+  ` + "`" + `setTimetableAssignmentNoteDone` + "`" + `,
 
   # Announcements: reading them is open to every door, previewing and sending is
   # @interactiveOnly — a mail to the faculty in somebody's name belongs to a sign-in.
@@ -10161,7 +10199,7 @@ enum Role {
   examination office's system. Reads every assignment of every programme — before publication too,
   with full reach — and the timetable view (` + "`" + `timetable` + "`" + `), and marks which course instances it has
   transferred (` + "`" + `markTimetableTransferred` + "`" + `, ` + "`" + `clearTimetableTransfer` + "`" + `), with a note per instance
-  (` + "`" + `setTimetableNote` + "`" + `). Held alone it reads no other people's wishes, desired or assigned teaching
+  (` + "`" + `setTimetableNote` + "`" + `), and ticks off the notes on assignments (` + "`" + `setTimetableAssignmentNoteDone` + "`" + `). Held alone it reads no other people's wishes, desired or assigned teaching
   hours, not even published ones, and writes nothing else (` + "`" + `TIMETABLER_READS_ONLY` + "`" + `); the one
   subscription it may make is ` + "`" + `TIMETABLE_CHANGED` + "`" + `. Faculty-wide and permanent.
   """
@@ -11468,6 +11506,19 @@ type TimetableNote {
 }
 
 """
+The timetabling office's tick on the note a subject group lead wrote on an assignment
+(` + "`" + `Assignment.note` + "`" + `). The note itself is read through ` + "`" + `assignments` + "`" + ` like every other field of the
+row; this says whether the office has dealt with it. It holds while the note reads as it did when it
+was ticked off: a note rewritten afterwards is open again.
+"""
+type TimetableAssignmentNote {
+  "The assignment, the same id as ` + "`" + `Assignment.id` + "`" + `."
+  assignmentId: ID!
+  "Whether the note, as it reads now, is ticked off."
+  done: Boolean!
+}
+
+"""
 The timetabling view of one semester: how far the planning is, and the marks.
 
 The rows themselves are ` + "`" + `courseInstances(semester:)` + "`" + ` with ` + "`" + `assignments(semester:)` + "`" + `.
@@ -11493,6 +11544,12 @@ type Timetable {
   transfers: [TimetableTransfer!]!
   "Every note of the semester, one per course instance that has one, in no particular order."
   notes: [TimetableNote!]!
+  """
+  Every assignment of the semester whose note is not empty, with whether the timetabling office has
+  ticked that note off, in no particular order. Never a wish's note: that reaches the office only
+  when a subject group lead copies it into the assignment.
+  """
+  assignmentNotes: [TimetableAssignmentNote!]!
 }
 
 extend type Query {
@@ -11553,6 +11610,22 @@ extend type Mutation {
     "Whether it is done."
     done: Boolean!
   ): TimetableNote! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
+  Tick off the note a subject group lead wrote on an assignment, as it reads now, or take the tick
+  back. For TIMETABLER alone, in every phase; the dean's office reads the ticks and sets none.
+
+  Refusals: ` + "`" + `FORBIDDEN` + "`" + ` for anybody else, ` + "`" + `ASSIGNMENT_NOT_FOUND` + "`" + ` when the assignment is not one of
+  the semester's or its note is empty — both alike.
+  """
+  setTimetableAssignmentNoteDone(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The assignment."
+    assignment: ID!
+    "Whether it is done."
+    done: Boolean!
+  ): TimetableAssignmentNote! @fullReach @scope(area: PLANNING, verb: WRITE)
 }
 `, BuiltIn: false},
 	{Name: "../token.graphqls", Input: `"""
@@ -13952,8 +14025,20 @@ func (ec *executionContext) childFields_Timetable(ctx context.Context, field gra
 		return ec.fieldContext_Timetable_transfers(ctx, field)
 	case "notes":
 		return ec.fieldContext_Timetable_notes(ctx, field)
+	case "assignmentNotes":
+		return ec.fieldContext_Timetable_assignmentNotes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Timetable", field.Name)
+}
+
+func (ec *executionContext) childFields_TimetableAssignmentNote(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "assignmentId":
+		return ec.fieldContext_TimetableAssignmentNote_assignmentId(ctx, field)
+	case "done":
+		return ec.fieldContext_TimetableAssignmentNote_done(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TimetableAssignmentNote", field.Name)
 }
 
 func (ec *executionContext) childFields_TimetableNote(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

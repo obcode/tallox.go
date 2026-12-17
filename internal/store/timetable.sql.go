@@ -12,6 +12,42 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearTimetableAssignmentNoteDone = `-- name: ClearTimetableAssignmentNoteDone :one
+WITH gone AS (
+    DELETE FROM timetable_assignment_note_done d
+     USING assignment a, instance_part ip, course_instance ci
+     WHERE d.assignment_id = a.id
+       AND ip.id = a.instance_part_id
+       AND ci.id = ip.course_instance_id
+       AND a.id = $1::uuid
+       AND ci.semester_id = $2::uuid
+    RETURNING d.assignment_id
+)
+SELECT EXISTS (
+    SELECT 1
+      FROM assignment a
+      JOIN instance_part ip ON ip.id = a.instance_part_id
+      JOIN course_instance ci ON ci.id = ip.course_instance_id
+     WHERE a.id = $1::uuid
+       AND ci.semester_id = $2::uuid
+       AND btrim(a.note) <> ''
+)::boolean AS found
+`
+
+type ClearTimetableAssignmentNoteDoneParams struct {
+	AssignmentID uuid.UUID
+	SemesterID   uuid.UUID
+}
+
+// Take the tick back. Answers whether the assignment is one of the semester's with a note, ticked
+// or not — the same question as setting it, so both refuse alike.
+func (q *Queries) ClearTimetableAssignmentNoteDone(ctx context.Context, arg ClearTimetableAssignmentNoteDoneParams) (bool, error) {
+	row := q.db.QueryRow(ctx, clearTimetableAssignmentNoteDone, arg.AssignmentID, arg.SemesterID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const clearTimetableTransfer = `-- name: ClearTimetableTransfer :one
 WITH gone AS (
     DELETE FROM timetable_transfer t
@@ -110,6 +146,37 @@ func (q *Queries) MarkTimetableTransferred(ctx context.Context, arg MarkTimetabl
 	return course_instance_id, err
 }
 
+const setTimetableAssignmentNoteDone = `-- name: SetTimetableAssignmentNoteDone :one
+INSERT INTO timetable_assignment_note_done (assignment_id, note_digest, done_by)
+SELECT a.id, md5(a.note), $1::uuid
+  FROM assignment a
+  JOIN instance_part ip ON ip.id = a.instance_part_id
+  JOIN course_instance ci ON ci.id = ip.course_instance_id
+ WHERE a.id = $2::uuid
+   AND ci.semester_id = $3::uuid
+   AND btrim(a.note) <> ''
+ON CONFLICT (assignment_id) DO UPDATE
+   SET note_digest = EXCLUDED.note_digest,
+       done_by = EXCLUDED.done_by,
+       done_at = now()
+RETURNING assignment_id
+`
+
+type SetTimetableAssignmentNoteDoneParams struct {
+	PersonID     uuid.UUID
+	AssignmentID uuid.UUID
+	SemesterID   uuid.UUID
+}
+
+// Tick off the note of one assignment of the semester, as it reads now. No row back means the
+// assignment is not one of the semester's or has no note.
+func (q *Queries) SetTimetableAssignmentNoteDone(ctx context.Context, arg SetTimetableAssignmentNoteDoneParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, setTimetableAssignmentNoteDone, arg.PersonID, arg.AssignmentID, arg.SemesterID)
+	var assignment_id uuid.UUID
+	err := row.Scan(&assignment_id)
+	return assignment_id, err
+}
+
 const setTimetableNote = `-- name: SetTimetableNote :one
 INSERT INTO timetable_note (course_instance_id, body, done, updated_by)
 SELECT ci.id, $1::text, $2::boolean, $3::uuid
@@ -150,6 +217,46 @@ func (q *Queries) SetTimetableNote(ctx context.Context, arg SetTimetableNotePara
 	var i SetTimetableNoteRow
 	err := row.Scan(&i.CourseInstanceID, &i.UpdatedAt)
 	return i, err
+}
+
+const timetableAssignmentNotesOfSemester = `-- name: TimetableAssignmentNotesOfSemester :many
+SELECT a.id AS assignment_id,
+       (d.note_digest IS NOT NULL AND d.note_digest = md5(a.note))::boolean AS done
+  FROM assignment a
+  JOIN instance_part ip ON ip.id = a.instance_part_id
+  JOIN course_instance ci ON ci.id = ip.course_instance_id
+  LEFT JOIN timetable_assignment_note_done d ON d.assignment_id = a.id
+ WHERE ci.semester_id = $1::uuid
+   AND btrim(a.note) <> ''
+ ORDER BY a.id
+`
+
+type TimetableAssignmentNotesOfSemesterRow struct {
+	AssignmentID uuid.UUID
+	Done         bool
+}
+
+// Every assignment of the semester with a note, and whether the timetabling office has ticked that
+// note off as it reads now (migration 20261217210000). The note itself is Assignment.note; this
+// answers only the tick. Behind policy.MayReadTimetable like the rest of the view.
+func (q *Queries) TimetableAssignmentNotesOfSemester(ctx context.Context, semesterID uuid.UUID) ([]TimetableAssignmentNotesOfSemesterRow, error) {
+	rows, err := q.db.Query(ctx, timetableAssignmentNotesOfSemester, semesterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TimetableAssignmentNotesOfSemesterRow{}
+	for rows.Next() {
+		var i TimetableAssignmentNotesOfSemesterRow
+		if err := rows.Scan(&i.AssignmentID, &i.Done); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const timetableNotesOfSemester = `-- name: TimetableNotesOfSemester :many

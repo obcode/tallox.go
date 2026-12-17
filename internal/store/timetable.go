@@ -130,3 +130,49 @@ func (a *Assignments) DeleteTimetableNote(ctx context.Context, semesterID, insta
 	}
 	return found, nil
 }
+
+// TimetableAssignmentNotes is every assignment of the semester with a note, and whether the
+// timetabling office has ticked that note off as it reads now. It does not filter: the view is
+// behind policy.MayReadTimetable.
+func (a *Assignments) TimetableAssignmentNotes(ctx context.Context, semesterID uuid.UUID,
+) ([]domain.TimetableAssignmentNote, error) {
+	rows, err := New(a.pool).TimetableAssignmentNotesOfSemester(ctx, semesterID)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the assignment notes: %w", err)
+	}
+	out := make([]domain.TimetableAssignmentNote, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, domain.TimetableAssignmentNote{AssignmentID: row.AssignmentID, Done: row.Done})
+	}
+	return out, nil
+}
+
+// SetTimetableAssignmentNoteDone ticks off the note of one assignment as it reads now, or takes
+// the tick back. False when the assignment is not one of the semester's or has no note.
+func (a *Assignments) SetTimetableAssignmentNoteDone(ctx context.Context,
+	semesterID, assignmentID, personID uuid.UUID, done bool,
+) (bool, error) {
+	q := New(a.pool)
+	if !done {
+		found, err := q.ClearTimetableAssignmentNoteDone(ctx, ClearTimetableAssignmentNoteDoneParams{
+			AssignmentID: assignmentID,
+			SemesterID:   semesterID,
+		})
+		if err != nil {
+			return false, fmt.Errorf("cannot clear the assignment note tick: %w", err)
+		}
+		return found, nil
+	}
+	_, err := q.SetTimetableAssignmentNoteDone(ctx, SetTimetableAssignmentNoteDoneParams{
+		PersonID:     personID,
+		AssignmentID: assignmentID,
+		SemesterID:   semesterID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot tick off the assignment note: %w", err)
+	}
+	return true, nil
+}

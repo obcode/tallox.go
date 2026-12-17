@@ -467,6 +467,13 @@ type Teacher struct {
 	CreatedBy            uuid.NullUUID
 }
 
+type TimetableAssignmentNoteDone struct {
+	AssignmentID uuid.UUID
+	NoteDigest   string
+	DoneBy       uuid.NullUUID
+	DoneAt       time.Time
+}
+
 type TimetableNote struct {
 	CourseInstanceID uuid.UUID
 	Body             string

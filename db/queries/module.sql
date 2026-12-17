@@ -212,9 +212,18 @@ SELECT t.id, COALESCE(t.mail::text, '')::text AS mail, t.full_name, t.short_name
        (t.source = 'LOCAL')::boolean AS entered_by_hand,
        -- The examination office's id, empty for somebody entered by hand. Text, because it is
        -- an identifier and not a number to calculate with.
-       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id
+       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id,
+       -- Who entered the row by hand, for the ZPA as the person to ask (zpaExport). Empty for a
+       -- row the import created. created_by has no foreign key, and the account may since have
+       -- been deactivated: its name is still who entered it, so no `active` here. The teacher
+       -- row of that person, if any, gives the plain spelling of the name (domain.PlainName).
+       COALESCE(cb.name, '')::text AS entered_by_name,
+       COALESCE(cbt.short_name, '')::text AS entered_by_sort_name,
+       COALESCE(cb.mail::text, '')::text AS entered_by_mail
 FROM teacher t
 LEFT JOIN person p ON p.mail = t.mail AND p.active
+LEFT JOIN person cb ON cb.id = t.created_by
+LEFT JOIN teacher cbt ON cbt.mail = cb.mail
 WHERE t.retired_at IS NULL
   AND (sqlc.arg('include_inactive')::boolean OR t.active)
   AND (sqlc.narg('search')::text IS NULL
@@ -235,9 +244,18 @@ SELECT t.id, COALESCE(t.mail::text, '')::text AS mail, t.full_name, t.short_name
        (t.source = 'LOCAL')::boolean AS entered_by_hand,
        -- The examination office's id, empty for somebody entered by hand. Text, because it is
        -- an identifier and not a number to calculate with.
-       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id
+       COALESCE(t.zpa_teacher_ref::text, '')::text AS zpa_id,
+       -- Who entered the row by hand, for the ZPA as the person to ask (zpaExport). Empty for a
+       -- row the import created. created_by has no foreign key, and the account may since have
+       -- been deactivated: its name is still who entered it, so no `active` here. The teacher
+       -- row of that person, if any, gives the plain spelling of the name (domain.PlainName).
+       COALESCE(cb.name, '')::text AS entered_by_name,
+       COALESCE(cbt.short_name, '')::text AS entered_by_sort_name,
+       COALESCE(cb.mail::text, '')::text AS entered_by_mail
 FROM teacher t
 LEFT JOIN person p ON p.mail = t.mail AND p.active
+LEFT JOIN person cb ON cb.id = t.created_by
+LEFT JOIN teacher cbt ON cbt.mail = cb.mail
 WHERE t.id = ANY (sqlc.arg(ids)::uuid[]);
 
 -- name: InsertLocalTeacher :one

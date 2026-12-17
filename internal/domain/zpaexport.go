@@ -22,7 +22,9 @@ import (
 // moved here on 2026-12-10 once the ZPA wanted to fetch it itself, with a service account. The
 // format is the script's, unchanged — `tallox-zpa-export`, version 1 — because the ZPA's import
 // already reads it from an uploaded file, and the document this field returns is that file.
-// Additions since: `zpaId` at the assignment.
+// Additions since: `zpaId` at the assignment; `isLecturerOnContract` and `enteredBy` at the
+// assignment (2026-12-17), so that the ZPA can tell lecturers on contract apart and knows whom to
+// ask about somebody entered by hand.
 //
 // Nothing here decides what may be seen. Every row comes from the services the GraphQL fields
 // use, under the caller's own actor: an assignment appears when `assignments` would show it to
@@ -142,16 +144,28 @@ type ZPAExportPart struct {
 
 // ZPAExportAssignment is who holds a part.
 type ZPAExportAssignment struct {
-	ID           string                 `json:"id"`
-	Name         string                 `json:"name"`
-	Mail         *string                `json:"mail"`
-	PersonID     *string                `json:"personId"`
-	TeacherID    *string                `json:"teacherId"`
-	ZpaID        *string                `json:"zpaId"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Mail      *string `json:"mail"`
+	PersonID  *string `json:"personId"`
+	TeacherID *string `json:"teacherId"`
+	ZpaID     *string `json:"zpaId"`
+	// IsLecturerOnContract is the teacher row's flag (for an account, found by the address); null
+	// where Tallox has no teacher row for the person.
+	IsLecturerOnContract *bool `json:"isLecturerOnContract"`
+	// EnteredBy is the account that entered the person by hand, also after the ZPA has taken the
+	// row over; null for somebody the ZPA import brought in.
+	EnteredBy    *ZPAExportEnteredBy    `json:"enteredBy"`
 	Note         string                 `json:"note"`
 	CreatedAt    time.Time              `json:"createdAt"`
 	UpdatedAt    time.Time              `json:"updatedAt"`
 	Confirmation *ZPAExportConfirmation `json:"confirmation"`
+}
+
+// ZPAExportEnteredBy is whom the ZPA asks about a person entered by hand.
+type ZPAExportEnteredBy struct {
+	Name string `json:"name"`
+	Mail string `json:"mail"`
 }
 
 // ZPAExportConfirmation is the person's "passt so", for a caller who may read it.
@@ -194,8 +208,9 @@ func (src ZPAExportSources) Export(ctx context.Context, actor principal.Actor, s
 			return ZPAExport{}, fmt.Errorf("cannot read the confirmations: %w", err)
 		}
 	}
-	// The examination office's ids of the people who teach. Retired teachers are not listed; an
-	// assignment to one goes out with its mail address alone.
+	// The examination office's ids of the people who teach, whether they teach on a contract,
+	// and who entered them by hand. Retired teachers are not listed; an assignment to one goes out
+	// with its mail address alone.
 	teachers, err := src.Catalogue.Teachers(ctx, actor, TeacherFilter{IncludeInactive: true})
 	if err != nil {
 		return ZPAExport{}, fmt.Errorf("cannot read the teachers: %w", err)
@@ -270,15 +285,14 @@ func buildZPAExport(in zpaExportInput) ZPAExport {
 	for _, c := range in.confirmations {
 		confirmed[c.PersonID] = c
 	}
-	zpaByTeacher := make(map[uuid.UUID]string, len(in.teachers))
-	zpaByMail := make(map[string]string, len(in.teachers))
+	known := zpaExportTeachers{
+		byID:   make(map[uuid.UUID]Teacher, len(in.teachers)),
+		byMail: make(map[string]Teacher, len(in.teachers)),
+	}
 	for _, t := range in.teachers {
-		if t.ZPAID == "" {
-			continue
-		}
-		zpaByTeacher[t.ID] = t.ZPAID
+		known.byID[t.ID] = t
 		if t.Mail != "" {
-			zpaByMail[strings.ToLower(t.Mail)] = t.ZPAID
+			known.byMail[strings.ToLower(t.Mail)] = t
 		}
 	}
 
@@ -364,7 +378,7 @@ func buildZPAExport(in zpaExportInput) ZPAExport {
 				part.DividedFrom = &from
 			}
 			if a, ok := byPart[p.ID]; ok {
-				part.Assignment = zpaExportAssignment(a, confirmed, zpaByTeacher, zpaByMail)
+				part.Assignment = zpaExportAssignment(a, confirmed, known)
 			}
 			row.Parts = append(row.Parts, part)
 		}
@@ -388,8 +402,28 @@ func buildZPAExport(in zpaExportInput) ZPAExport {
 	return out
 }
 
+// zpaExportTeachers finds the teacher row behind an assignee: by id for an assignment to a
+// teacher, by the address for one to an account.
+type zpaExportTeachers struct {
+	byID   map[uuid.UUID]Teacher
+	byMail map[string]Teacher
+}
+
+func (k zpaExportTeachers) of(who Assignee) (Teacher, bool) {
+	if who.TeacherID != uuid.Nil {
+		if t, ok := k.byID[who.TeacherID]; ok {
+			return t, true
+		}
+	}
+	if who.Mail != "" {
+		t, ok := k.byMail[strings.ToLower(who.Mail)]
+		return t, ok
+	}
+	return Teacher{}, false
+}
+
 func zpaExportAssignment(a Assignment, confirmed map[uuid.UUID]AssignmentConfirmation,
-	zpaByTeacher map[uuid.UUID]string, zpaByMail map[string]string) *ZPAExportAssignment {
+	known zpaExportTeachers) *ZPAExportAssignment {
 	who := a.Assignee
 	out := &ZPAExportAssignment{
 		ID:        a.ID.String(),
@@ -414,10 +448,14 @@ func zpaExportAssignment(a Assignment, confirmed map[uuid.UUID]AssignmentConfirm
 	if who.TeacherID != uuid.Nil {
 		id := who.TeacherID.String()
 		out.TeacherID = &id
-		out.ZpaID = nonEmpty(zpaByTeacher[who.TeacherID])
 	}
-	if out.ZpaID == nil && who.Mail != "" {
-		out.ZpaID = nonEmpty(zpaByMail[strings.ToLower(who.Mail)])
+	if t, ok := known.of(who); ok {
+		out.ZpaID = nonEmpty(t.ZPAID)
+		contract := t.IsLecturerOnContract
+		out.IsLecturerOnContract = &contract
+		if by := t.EnteredBy; by != nil {
+			out.EnteredBy = &ZPAExportEnteredBy{Name: by.Name, Mail: by.Mail}
+		}
 	}
 	return out
 }

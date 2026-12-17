@@ -95,6 +95,16 @@ type Teacher struct {
 	// An identifier, kept as text; what the ZPA's timetabling keys on first when it takes a plan
 	// over (zpaExport), with the address as the fallback.
 	ZPAID string
+	// EnteredBy is the account that entered the row by hand, nil for one the import created. It
+	// stays after the import has taken the row over: the lead who brought a lecturer on contract
+	// in is who the ZPA asks about them. Read by zpaExport alone.
+	EnteredBy *TeacherEnteredBy
+}
+
+// TeacherEnteredBy names the account that entered a teacher by hand.
+type TeacherEnteredBy struct {
+	Name string
+	Mail string
 }
 
 // TeacherFilter narrows the list of people who teach.

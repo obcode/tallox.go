@@ -1006,8 +1006,18 @@ func (d *Demand) DeleteCourseInstance(ctx context.Context, id uuid.UUID) error {
 	// Whatever this cohort was holding for other programmes is handed to one of them first, so
 	// that the withdrawal can go ahead at all. A refusal here would leave a stale row in one
 	// programme holding another programme's lead hostage.
-	if _, err := promoteCoverageSuccessor(ctx, q, id); err != nil {
+	promoted, err := promoteCoverageSuccessor(ctx, q, id)
+	if err != nil {
 		return err
+	}
+
+	// A lecture this cohort holds for its siblings stays with them. The promotion above has already
+	// given them their own where it ran; otherwise the shared rows move to the sibling the wishes go
+	// to, assignment and all.
+	if promoted == nil {
+		if err := handOverSharedParts(ctx, q, id); err != nil {
+			return err
+		}
 	}
 
 	// And whatever interest was registered in it moves to a sibling cohort, if the module stays
@@ -1604,6 +1614,43 @@ func handOverWishes(ctx context.Context, q *Queries, instanceID uuid.UUID) error
 		FromInstance: instanceID, ToInstance: target,
 	}); err != nil {
 		return fmt.Errorf("cannot hand the wishes over: %w", err)
+	}
+	return nil
+}
+
+// handOverSharedParts keeps a lecture a withdrawing cohort holds for its sibling cohorts.
+//
+// serves_sibling_tracks puts one row on one cohort and lets the others borrow it, so withdrawing the
+// cohort that happens to carry it used to take the lecture away from all of them — silently, since
+// the rows went with the cascade. Withdrawing the last track rarely met that; withdrawing a chosen
+// one, track A included, meets it easily (2026-12-15).
+//
+// The rows move to the sibling the wishes go to (WishHandoverTarget), flag, hours, pieces and
+// assignment unchanged, so the remaining cohorts attend the same lecture held by the same person and
+// the faculty's hours do not move. Moving them also means an assignment on the shared lecture no
+// longer refuses the withdrawal: the lecture is not withdrawn, the cohort is.
+//
+// A covered sibling holds nothing by construction, and WishHandoverTarget only names one when every
+// sibling is covered — then nobody borrows the lecture any more, and it goes with the cohort as before.
+func handOverSharedParts(ctx context.Context, q *Queries, instanceID uuid.UUID) error {
+	target, err := q.WishHandoverTarget(ctx, instanceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot find the cohort to hand the shared parts to: %w", err)
+	}
+	if err := refuseIfCovered(ctx, q, target); errors.Is(err, domain.ErrInstanceCovered) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+
+	if _, err := q.MoveSharedPartsTo(ctx, MoveSharedPartsToParams{
+		FromInstance: instanceID,
+		ToInstance:   target,
+	}); err != nil {
+		return fmt.Errorf("cannot hand the shared parts over: %w", err)
 	}
 	return nil
 }
@@ -2747,6 +2794,13 @@ func (d *Demand) withdraw(ctx context.Context, tx pgx.Tx, plan *domain.DemandPla
 	if err != nil {
 		_ = sub.Rollback(ctx)
 		return err
+	}
+
+	if keepOffered && promoted == nil {
+		if err := handOverSharedParts(ctx, New(sub), instance.id); err != nil {
+			_ = sub.Rollback(ctx)
+			return err
+		}
 	}
 
 	if keepOffered {

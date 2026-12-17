@@ -1694,6 +1694,32 @@ func (q *Queries) MoveInstancePartsTo(ctx context.Context, arg MoveInstanceParts
 	return result.RowsAffected(), nil
 }
 
+const moveSharedPartsTo = `-- name: MoveSharedPartsTo :execrows
+UPDATE instance_part
+SET course_instance_id = $1::uuid, updated_at = now()
+WHERE course_instance_id = $2::uuid AND serves_sibling_tracks
+`
+
+type MoveSharedPartsToParams struct {
+	ToInstance   uuid.UUID
+	FromInstance uuid.UUID
+}
+
+// Hand the parts a withdrawing cohort holds for its siblings to one of those siblings.
+//
+// serves_sibling_tracks says "held for the other cohorts of my programme", and the target is one of
+// them, so the flag keeps meaning exactly that on the new row: every remaining cohort goes on
+// attending the same lecture. An UPDATE for the reason MoveInstancePartsTo is one — the assignment
+// references the row — and the pieces of a divided shared lecture are shared too, so they move in
+// the same statement as the part they point at (the composite key is NO ACTION, checked at its end).
+func (q *Queries) MoveSharedPartsTo(ctx context.Context, arg MoveSharedPartsToParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveSharedPartsTo, arg.ToInstance, arg.FromInstance)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveWishesToInstance = `-- name: MoveWishesToInstance :exec
 UPDATE wish
 SET course_instance_id = $1::uuid,

@@ -888,6 +888,18 @@ FROM instance_part p
 WHERE p.course_instance_id = $1 AND p.serves_sibling_tracks AND p.divided_from_id IS NULL
 ORDER BY p.position, p.id;
 
+-- name: MoveSharedPartsTo :execrows
+-- Hand the parts a withdrawing cohort holds for its siblings to one of those siblings.
+--
+-- serves_sibling_tracks says "held for the other cohorts of my programme", and the target is one of
+-- them, so the flag keeps meaning exactly that on the new row: every remaining cohort goes on
+-- attending the same lecture. An UPDATE for the reason MoveInstancePartsTo is one — the assignment
+-- references the row — and the pieces of a divided shared lecture are shared too, so they move in
+-- the same statement as the part they point at (the composite key is NO ACTION, checked at its end).
+UPDATE instance_part
+SET course_instance_id = sqlc.arg(to_instance)::uuid, updated_at = now()
+WHERE course_instance_id = sqlc.arg(from_instance)::uuid AND serves_sibling_tracks;
+
 -- name: UnsharePartsOfInstance :exec
 -- The pieces of a shared part are shared too, and stop being shared with it.
 UPDATE instance_part

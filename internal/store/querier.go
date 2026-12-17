@@ -1371,6 +1371,14 @@ type Querier interface {
 	// position comes along unchanged. There is no unique constraint on (course_instance_id, position),
 	// the successor holds nothing to collide with, and renumbering would be a write with no reader.
 	MoveInstancePartsTo(ctx context.Context, arg MoveInstancePartsToParams) (int64, error)
+	// Hand the parts a withdrawing cohort holds for its siblings to one of those siblings.
+	//
+	// serves_sibling_tracks says "held for the other cohorts of my programme", and the target is one of
+	// them, so the flag keeps meaning exactly that on the new row: every remaining cohort goes on
+	// attending the same lecture. An UPDATE for the reason MoveInstancePartsTo is one — the assignment
+	// references the row — and the pieces of a divided shared lecture are shared too, so they move in
+	// the same statement as the part they point at (the composite key is NO ACTION, checked at its end).
+	MoveSharedPartsTo(ctx context.Context, arg MoveSharedPartsToParams) (int64, error)
 	// And what is left on the withdrawing cohort moves over. created_at stays: the entry is not new,
 	// and the wish screen sorts by it.
 	MoveWishesToInstance(ctx context.Context, arg MoveWishesToInstanceParams) error

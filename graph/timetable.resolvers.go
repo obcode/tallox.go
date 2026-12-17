@@ -52,6 +52,19 @@ func (r *mutationResolver) SetTimetableNote(ctx context.Context, semester string
 	return timetableNoteModel(note), nil
 }
 
+// SetTimetableAssignmentNoteDone is the resolver for the setTimetableAssignmentNoteDone field.
+func (r *mutationResolver) SetTimetableAssignmentNoteDone(ctx context.Context, semester string, assignment string, done bool) (*model.TimetableAssignmentNote, error) {
+	assignmentID, err := uuid.Parse(assignment)
+	if err != nil {
+		return nil, refusal("ASSIGNMENT_NOT_FOUND", domain.ErrAssignmentNotFound.Error())
+	}
+	tick, err := r.Timetables.SetAssignmentNoteDone(ctx, principal.From(ctx), semester, assignmentID, done)
+	if err != nil {
+		return nil, timetableError(err)
+	}
+	return &model.TimetableAssignmentNote{AssignmentID: tick.AssignmentID.String(), Done: tick.Done}, nil
+}
+
 // Timetable is the resolver for the timetable field.
 func (r *queryResolver) Timetable(ctx context.Context, semester string) (*model.Timetable, error) {
 	view, err := r.Timetables.Get(ctx, principal.From(ctx), semester)

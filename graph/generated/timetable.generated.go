@@ -203,6 +203,84 @@ func (ec *executionContext) fieldContext_Timetable_notes(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _Timetable_assignmentNotes(ctx context.Context, field graphql.CollectedField, obj *model.Timetable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Timetable_assignmentNotes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AssignmentNotes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.TimetableAssignmentNote) graphql.Marshaler {
+			return ec.marshalNTimetableAssignmentNote2ᚕᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableAssignmentNoteᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Timetable_assignmentNotes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Timetable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TimetableAssignmentNote(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TimetableAssignmentNote_assignmentId(ctx context.Context, field graphql.CollectedField, obj *model.TimetableAssignmentNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TimetableAssignmentNote_assignmentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AssignmentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TimetableAssignmentNote_assignmentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TimetableAssignmentNote", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TimetableAssignmentNote_done(ctx context.Context, field graphql.CollectedField, obj *model.TimetableAssignmentNote) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TimetableAssignmentNote_done(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Done, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TimetableAssignmentNote_done(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TimetableAssignmentNote", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _TimetableNote_courseInstanceId(ctx context.Context, field graphql.CollectedField, obj *model.TimetableNote) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -491,6 +569,49 @@ func (ec *executionContext) _Timetable(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "assignmentNotes":
+			out.Values[i] = ec._Timetable_assignmentNotes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var timetableAssignmentNoteImplementors = []string{"TimetableAssignmentNote"}
+
+func (ec *executionContext) _TimetableAssignmentNote(ctx context.Context, sel ast.SelectionSet, obj *model.TimetableAssignmentNote) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, timetableAssignmentNoteImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TimetableAssignmentNote")
+		case "assignmentId":
+			out.Values[i] = ec._TimetableAssignmentNote_assignmentId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "done":
+			out.Values[i] = ec._TimetableAssignmentNote_done(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -624,6 +745,30 @@ func (ec *executionContext) marshalNTimetable2ᚖgithubᚗcomᚋobcodeᚋtallox�
 		return graphql.Null
 	}
 	return ec._Timetable(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNTimetableAssignmentNote2ᚕᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableAssignmentNoteᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TimetableAssignmentNote) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTimetableAssignmentNote2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableAssignmentNote(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTimetableAssignmentNote2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableAssignmentNote(ctx context.Context, sel ast.SelectionSet, v *model.TimetableAssignmentNote) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TimetableAssignmentNote!")
+		return graphql.Null
+	}
+	return ec._TimetableAssignmentNote(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNTimetableChange2githubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableChange(ctx context.Context, v any) (model.TimetableChange, error) {

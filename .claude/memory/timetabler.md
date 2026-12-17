@@ -1,6 +1,6 @@
 ---
 name: timetabler
-description: Rolle TIMETABLER („Stundenplanung“), Haken „ins ZPA übernommen“, Anmerkung je Instanz und Mail TIMETABLE_CHANGED — liest alle Zuteilungen auch vor der Veröffentlichung (nur volle Reichweite), Onlooker allein gehalten, Zustand „geändert seit Übernahme“ aus Schnappschuss abgeleitet
+description: Rolle TIMETABLER („Stundenplanung“), Haken „ins ZPA übernommen“, Anmerkung je Instanz, Haken an Zuteilungsnotizen und Mail TIMETABLE_CHANGED — liest alle Zuteilungen auch vor der Veröffentlichung (nur volle Reichweite), Onlooker allein gehalten, Zustand „geändert seit Übernahme“ aus Schnappschuss abgeleitet
 metadata:
   type: project
 ---
@@ -58,6 +58,18 @@ Bedarf im Semester gegen „Review fertig“).
   Gemeldet wird ein Zustand, der seit `NotificationSettle` unverändert gesichtet ist. Wert ist
   md5(Haken-Schnappschuss | aktueller Schnappschuss), damit ein neu gesetzter und wieder veralteter
   Haken erneut meldet. Sichtungen von Instanzen, die wieder zum Haken passen, werden gelöscht.
+
+**Haken an Zuteilungsnotizen (2026-12-17, Migration `20261217210000_timetable_assignment_note_done.sql`):**
+Die Stundenplanung liest `Assignment.note` (gleiche Regel wie die Zeile) und hakt sie in ihrer
+Sicht als „erledigt“ ab: `timetable_assignment_note_done` (eine Zeile je Zuteilung, `ON DELETE
+CASCADE`) speichert `md5(note)`; erledigt heißt „Digest passt noch“, eine umgeschriebene Notiz ist
+also wieder offen — ohne Trigger, ohne den Schreibpfad der Zuteilung anzufassen. Lesen
+`Timetable.assignmentNotes` (nur Zuteilungen mit nicht leerer Notiz, nur `assignmentId`/`done`; den
+Text holt die GUI über `assignments`), schreiben `setTimetableAssignmentNoteDone` wie der Haken
+(`MayMarkTimetableTransfer`). Unbekannte Zuteilung und leere Notiz antworten gleich
+(`ASSIGNMENT_NOT_FOUND`). **Bewusst nicht:** die Wunschnotiz. Die bleibt bei `CanReadWishDetails`
+([[wishes]]); zur Stundenplanung kommt sie nur, wenn die Fachgruppenleitung sie in die
+Zuteilungsnotiz übernimmt (Knopf in der GUI). Entschieden mit Olli über den Plan in Issue 79.
 
 Offen: Mail an die Lehrenden einer Veranstaltung („vielleicht später“). Eine zurückgezogene Instanz
 verliert Haken und Anmerkung still.

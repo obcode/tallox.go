@@ -267,3 +267,129 @@ func TestTheTimetableAsksThePolicy(t *testing.T) {
 		}
 	}
 }
+
+func (f timetableFixture) assignmentNotes(t *testing.T) []domain.TimetableAssignmentNote {
+	t.Helper()
+
+	view, err := f.timetables.Get(t.Context(), f.timetabler, f.semester.Code)
+	if err != nil {
+		t.Fatalf("cannot read the timetable: %v", err)
+	}
+	return view.AssignmentNotes
+}
+
+func (f timetableFixture) assignmentOf(t *testing.T, part uuid.UUID) uuid.UUID {
+	t.Helper()
+
+	var id uuid.UUID
+	if err := f.schema.Pool.QueryRow(t.Context(),
+		`SELECT id FROM assignment WHERE instance_part_id = $1`, part).Scan(&id); err != nil {
+		t.Fatalf("cannot find the assignment: %v", err)
+	}
+	return id
+}
+
+// The tick on an assignment's note holds while the note reads as it did: rewritten, it is open
+// again; emptied, there is no note to list; an assignment without a note is not listed at all.
+func TestTheTimetablerTicksOffAssignmentNotes(t *testing.T) {
+	t.Parallel()
+
+	f := newTimetableFixture(t)
+	f.fill(t, f.lecture, domain.Assignee{PersonID: testdata.Eins.ID()})
+	f.fill(t, f.lab, domain.Assignee{PersonID: testdata.Zwei.ID()})
+	lecture := f.assignmentOf(t, f.lecture)
+
+	if got := f.assignmentNotes(t); len(got) != 0 {
+		t.Fatalf("without notes: %+v, want none", got)
+	}
+	// Nothing to tick off yet.
+	if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, f.semester.Code, lecture, true); !errors.Is(err, domain.ErrAssignmentNotFound) {
+		t.Errorf("ticking off an empty note: %v, want ErrAssignmentNotFound", err)
+	}
+
+	f.exec(t, `UPDATE assignment SET note = 'nur die Vorlesung' WHERE id = $1`, lecture)
+	want := func(done bool) {
+		t.Helper()
+		got := f.assignmentNotes(t)
+		if len(got) != 1 || got[0].AssignmentID != lecture || got[0].Done != done {
+			t.Fatalf("the notes: %+v, want the lecture's, done %v", got, done)
+		}
+	}
+	want(false)
+
+	tick, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, f.semester.Code, lecture, true)
+	if err != nil || !tick.Done || tick.AssignmentID != lecture {
+		t.Fatalf("ticking off: %+v, %v", tick, err)
+	}
+	want(true)
+
+	// Rewritten by the subject group lead, it is open again; ticked again, done.
+	f.exec(t, `UPDATE assignment SET note = 'nur die Vorlesung, dienstags' WHERE id = $1`, lecture)
+	want(false)
+	if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, f.semester.Code, lecture, true); err != nil {
+		t.Fatalf("ticking off again: %v", err)
+	}
+	want(true)
+
+	// Taken back, twice: no error.
+	for range 2 {
+		if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, f.semester.Code, lecture, false); err != nil {
+			t.Fatalf("taking the tick back: %v", err)
+		}
+	}
+	want(false)
+
+	// Another semester, an unknown assignment: not found.
+	for name, c := range map[string]struct {
+		semester string
+		id       uuid.UUID
+	}{
+		"another semester":      {"2028-SS", lecture},
+		"an unknown assignment": {f.semester.Code, uuid.New()},
+	} {
+		for _, done := range []bool{true, false} {
+			if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, c.semester, c.id, done); !errors.Is(err, domain.ErrAssignmentNotFound) {
+				t.Errorf("%s, done %v: %v, want ErrAssignmentNotFound", name, done, err)
+			}
+		}
+	}
+
+	// Emptied, the note is gone from the list; the assignment removed takes its tick along.
+	if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), f.timetabler, f.semester.Code, lecture, true); err != nil {
+		t.Fatalf("ticking off: %v", err)
+	}
+	f.exec(t, `UPDATE assignment SET note = '  ' WHERE id = $1`, lecture)
+	if got := f.assignmentNotes(t); len(got) != 0 {
+		t.Errorf("after emptying the note: %+v, want none", got)
+	}
+	f.exec(t, `DELETE FROM assignment WHERE id = $1`, lecture)
+	var left int
+	if err := f.schema.Pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM timetable_assignment_note_done`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("after removing the assignment: %d ticks left, %v", left, err)
+	}
+}
+
+// Only the timetabling office ticks off; the dean's office reads, a plain token does neither.
+func TestOnlyTheTimetablerTicksOffAssignmentNotes(t *testing.T) {
+	t.Parallel()
+
+	f := newTimetableFixture(t)
+	f.fill(t, f.lecture, domain.Assignee{PersonID: testdata.Eins.ID()})
+	lecture := f.assignmentOf(t, f.lecture)
+	f.exec(t, `UPDATE assignment SET note = 'nur die Vorlesung' WHERE id = $1`, lecture)
+
+	dean := testdata.Vier.Actor(principal.KindInteractive, string(policy.RoleDeansOffice))
+	lecturer := testdata.Vier.Actor(principal.KindInteractive, string(policy.RoleLecturer))
+	token := testdata.Vier.Actor(principal.KindToken, string(policy.RoleTimetabler))
+
+	view, err := f.timetables.Get(t.Context(), dean, f.semester.Code)
+	if err != nil || len(view.AssignmentNotes) != 1 {
+		t.Errorf("the dean's office reads %+v, %v; want the one note", view.AssignmentNotes, err)
+	}
+	for name, a := range map[string]principal.Actor{"the dean's office": dean, "a lecturer": lecturer, "a plain token": token} {
+		if _, err := f.timetables.SetAssignmentNoteDone(t.Context(), a, f.semester.Code, lecture, true); !errors.Is(err, domain.ErrTimetableForbidden) {
+			t.Errorf("%s ticks off: %v, want ErrTimetableForbidden", name, err)
+		}
+	}
+}

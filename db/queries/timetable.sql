@@ -108,3 +108,57 @@ SELECT EXISTS (
      WHERE ci.id = sqlc.arg(course_instance_id)::uuid
        AND ci.semester_id = sqlc.arg(semester_id)::uuid
 )::boolean AS found;
+
+-- name: TimetableAssignmentNotesOfSemester :many
+-- Every assignment of the semester with a note, and whether the timetabling office has ticked that
+-- note off as it reads now (migration 20261217210000). The note itself is Assignment.note; this
+-- answers only the tick. Behind policy.MayReadTimetable like the rest of the view.
+SELECT a.id AS assignment_id,
+       (d.note_digest IS NOT NULL AND d.note_digest = md5(a.note))::boolean AS done
+  FROM assignment a
+  JOIN instance_part ip ON ip.id = a.instance_part_id
+  JOIN course_instance ci ON ci.id = ip.course_instance_id
+  LEFT JOIN timetable_assignment_note_done d ON d.assignment_id = a.id
+ WHERE ci.semester_id = sqlc.arg(semester_id)::uuid
+   AND btrim(a.note) <> ''
+ ORDER BY a.id;
+
+-- name: SetTimetableAssignmentNoteDone :one
+-- Tick off the note of one assignment of the semester, as it reads now. No row back means the
+-- assignment is not one of the semester's or has no note.
+INSERT INTO timetable_assignment_note_done (assignment_id, note_digest, done_by)
+SELECT a.id, md5(a.note), sqlc.arg(person_id)::uuid
+  FROM assignment a
+  JOIN instance_part ip ON ip.id = a.instance_part_id
+  JOIN course_instance ci ON ci.id = ip.course_instance_id
+ WHERE a.id = sqlc.arg(assignment_id)::uuid
+   AND ci.semester_id = sqlc.arg(semester_id)::uuid
+   AND btrim(a.note) <> ''
+ON CONFLICT (assignment_id) DO UPDATE
+   SET note_digest = EXCLUDED.note_digest,
+       done_by = EXCLUDED.done_by,
+       done_at = now()
+RETURNING assignment_id;
+
+-- name: ClearTimetableAssignmentNoteDone :one
+-- Take the tick back. Answers whether the assignment is one of the semester's with a note, ticked
+-- or not — the same question as setting it, so both refuse alike.
+WITH gone AS (
+    DELETE FROM timetable_assignment_note_done d
+     USING assignment a, instance_part ip, course_instance ci
+     WHERE d.assignment_id = a.id
+       AND ip.id = a.instance_part_id
+       AND ci.id = ip.course_instance_id
+       AND a.id = sqlc.arg(assignment_id)::uuid
+       AND ci.semester_id = sqlc.arg(semester_id)::uuid
+    RETURNING d.assignment_id
+)
+SELECT EXISTS (
+    SELECT 1
+      FROM assignment a
+      JOIN instance_part ip ON ip.id = a.instance_part_id
+      JOIN course_instance ci ON ci.id = ip.course_instance_id
+     WHERE a.id = sqlc.arg(assignment_id)::uuid
+       AND ci.semester_id = sqlc.arg(semester_id)::uuid
+       AND btrim(a.note) <> ''
+)::boolean AS found;

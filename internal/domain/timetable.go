@@ -114,6 +114,18 @@ type Timetable struct {
 	Transfers  []TimetableTransfer
 	// Notes are the timetabling office's notes, one per instance that has one.
 	Notes []TimetableNote
+	// AssignmentNotes are the assignments of the semester with a note, and whether the timetabling
+	// office has ticked each off.
+	AssignmentNotes []TimetableAssignmentNote
+}
+
+// TimetableAssignmentNote is the timetabling office's tick on the note of one assignment
+// (migration 20261217210000). The note itself is the assignment's, read through the assignments
+// like every other field of the row; this is only whether it is done. Done holds as long as the
+// note reads as it did when it was ticked off: rewritten, it is open again.
+type TimetableAssignmentNote struct {
+	AssignmentID uuid.UUID
+	Done         bool
 }
 
 // TimetableNote is the timetabling office's note on one course instance: a text and whether it is
@@ -158,6 +170,12 @@ type TimetableStore interface {
 		done bool) (bool, error)
 	// DeleteTimetableNote removes it. Reports false when the instance is not one of the semester's.
 	DeleteTimetableNote(ctx context.Context, semesterID, instanceID uuid.UUID) (bool, error)
+	// TimetableAssignmentNotes is every assignment of the semester with a note, with its tick.
+	TimetableAssignmentNotes(ctx context.Context, semesterID uuid.UUID) ([]TimetableAssignmentNote, error)
+	// SetTimetableAssignmentNoteDone ticks the note of one assignment off, as it reads now, or takes
+	// the tick back. Reports false when the assignment is not one of the semester's or has no note.
+	SetTimetableAssignmentNoteDone(ctx context.Context, semesterID, assignmentID, personID uuid.UUID,
+		done bool) (bool, error)
 }
 
 // TimetableService is the timetabling view.
@@ -189,6 +207,7 @@ func (s *TimetableService) Get(ctx context.Context, actor principal.Actor, semes
 		AssignmentsPublished: semester.State().AssignmentsPublished(),
 		Transfers:            []TimetableTransfer{},
 		Notes:                []TimetableNote{},
+		AssignmentNotes:      []TimetableAssignmentNote{},
 	}
 	// No row: nothing was ever decided about the semester, so there is no demand and no mark.
 	if !semester.Recorded() {
@@ -209,7 +228,35 @@ func (s *TimetableService) Get(ctx context.Context, actor principal.Actor, semes
 	if err != nil {
 		return Timetable{}, err
 	}
+	out.AssignmentNotes, err = s.store.TimetableAssignmentNotes(ctx, semester.ID)
+	if err != nil {
+		return Timetable{}, err
+	}
 	return out, nil
+}
+
+// SetAssignmentNoteDone ticks off the note a subject group lead wrote on an assignment, or takes
+// the tick back, and answers with the tick. Written by whoever may set the mark, bound to no phase,
+// like the office's own note. An assignment that is not one of the semester's and one without a
+// note are refused alike: there is nothing to tick off.
+func (s *TimetableService) SetAssignmentNoteDone(ctx context.Context, actor principal.Actor,
+	semesterCode string, assignmentID uuid.UUID, done bool,
+) (TimetableAssignmentNote, error) {
+	semester, err := s.markable(ctx, actor, semesterCode)
+	if errors.Is(err, ErrInstanceNotFound) {
+		return TimetableAssignmentNote{}, ErrAssignmentNotFound
+	}
+	if err != nil {
+		return TimetableAssignmentNote{}, err
+	}
+	found, err := s.store.SetTimetableAssignmentNoteDone(ctx, semester.ID, assignmentID, actor.ID, done)
+	if err != nil {
+		return TimetableAssignmentNote{}, err
+	}
+	if !found {
+		return TimetableAssignmentNote{}, ErrAssignmentNotFound
+	}
+	return TimetableAssignmentNote{AssignmentID: assignmentID, Done: done}, nil
 }
 
 // SetNote writes the note of one instance and answers with it. A text that is empty after

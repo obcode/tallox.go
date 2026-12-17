@@ -97,6 +97,7 @@ type MutationResolver interface {
 	MarkTimetableTransferred(ctx context.Context, semester string, courseInstance string) (*model.TimetableTransfer, error)
 	ClearTimetableTransfer(ctx context.Context, semester string, courseInstance string) (string, error)
 	SetTimetableNote(ctx context.Context, semester string, courseInstance string, body string, done bool) (*model.TimetableNote, error)
+	SetTimetableAssignmentNoteDone(ctx context.Context, semester string, assignment string, done bool) (*model.TimetableAssignmentNote, error)
 	SetWish(ctx context.Context, courseInstanceID string, priority domain.WishPriority, note *string, cie bool, shareHours *int) (*model.Wish, error)
 	WithdrawWish(ctx context.Context, id string) (string, error)
 	SetWishTrackLimit(ctx context.Context, courseInstanceID string, maxTracks *int) (*int, error)
@@ -1777,6 +1778,36 @@ func (ec *executionContext) field_Mutation_setTeacherCompetence_args(ctx context
 		return nil, err
 	}
 	args["note"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setTimetableAssignmentNoteDone_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "semester",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["semester"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "assignment",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["assignment"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "done",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["done"] = arg2
 	return args, nil
 }
 
@@ -6192,6 +6223,63 @@ func (ec *executionContext) fieldContext_Mutation_setTimetableNote(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setTimetableAssignmentNoteDone(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setTimetableAssignmentNoteDone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetTimetableAssignmentNoteDone(ctx, fc.Args["semester"].(string), fc.Args["assignment"].(string), fc.Args["done"].(bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.FullReach == nil {
+					var zeroVal *model.TimetableAssignmentNote
+					return zeroVal, errors.New("directive fullReach is not implemented")
+				}
+				return ec.Directives.FullReach(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.TimetableAssignmentNote) graphql.Marshaler {
+			return ec.marshalNTimetableAssignmentNote2ᚖgithubᚗcomᚋobcodeᚋtalloxᚗgoᚋgraphᚋmodelᚐTimetableAssignmentNote(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setTimetableAssignmentNoteDone(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TimetableAssignmentNote(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setTimetableAssignmentNoteDone_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_setWish(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7378,6 +7466,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setTimetableNote":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setTimetableNote(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setTimetableAssignmentNoteDone":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setTimetableAssignmentNoteDone(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

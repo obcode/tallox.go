@@ -9826,6 +9826,10 @@ extend type Query {
 
   At the assignment, ` + "`" + `zpaId` + "`" + ` is the examination office's id of the person where Tallox knows it
   (` + "`" + `null` + "`" + ` otherwise — somebody entered by hand); ` + "`" + `mail` + "`" + ` is the fallback key.
+  ` + "`" + `isLecturerOnContract` + "`" + ` says whether the person teaches on a contract (` + "`" + `null` + "`" + ` where Tallox has no
+  teacher record of them). ` + "`" + `enteredBy` + "`" + ` — ` + "`" + `{ name, mail }` + "`" + ` — is the account that entered the person
+  by hand, the one to ask about them; it stays after the ZPA lists the person, and is ` + "`" + `null` + "`" + ` for
+  somebody the ZPA import brought in.
 
   Refusals: ` + "`" + `SEMESTER_NOT_FOUND` + "`" + ` for a malformed code.
   """

@@ -67,7 +67,25 @@ func TestATeacherEnteredByHandIsListedLikeAnyOther(t *testing.T) {
 		t.Fatalf("cannot list the teachers: %v", err)
 	}
 	if len(listed) != 1 || listed[0].ID != created.ID || !listed[0].EnteredByHand {
-		t.Errorf("the list shows %+v, want the one entered by hand", listed)
+		t.Fatalf("the list shows %+v, want the one entered by hand", listed)
+	}
+	vier := domain.TeacherEnteredBy{Name: testdata.Vier.Name, Mail: testdata.Vier.Mail}
+	if by := listed[0].EnteredBy; by == nil || *by != vier {
+		t.Errorf("entered by %+v, want the account that entered the row", by)
+	}
+
+	// The account is still who entered it once it is deactivated: the row has no foreign key and
+	// the person row stays.
+	if _, err := s.Pool.Exec(t.Context(), `UPDATE person SET active = false WHERE mail = $1`,
+		testdata.Vier.Mail); err != nil {
+		t.Fatalf("cannot deactivate the account: %v", err)
+	}
+	listed, err = modules.Teachers(t.Context(), domain.TeacherFilter{Search: "Neun"})
+	if err != nil {
+		t.Fatalf("cannot list the teachers: %v", err)
+	}
+	if len(listed) != 1 || listed[0].EnteredBy == nil || *listed[0].EnteredBy != vier {
+		t.Errorf("after deactivating the account the list shows %+v, want it still named", listed)
 	}
 
 	// The imported ones say so too.
@@ -75,8 +93,8 @@ func TestATeacherEnteredByHandIsListedLikeAnyOther(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot list the teachers: %v", err)
 	}
-	if len(imported) != 1 || imported[0].EnteredByHand {
-		t.Errorf("an imported teacher reads as %+v, want not entered by hand", imported)
+	if len(imported) != 1 || imported[0].EnteredByHand || imported[0].EnteredBy != nil {
+		t.Errorf("an imported teacher reads as %+v, want not entered by hand, by nobody", imported)
 	}
 }
 
@@ -231,8 +249,12 @@ func TestTheImportTakesOverATeacherEnteredByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(listed) != 1 || listed[0].EnteredByHand || listed[0].Faculty != "FK07" {
-		t.Errorf("after the takeover the list shows %+v, want an imported row with the source's data",
+		t.Fatalf("after the takeover the list shows %+v, want an imported row with the source's data",
 			listed)
+	}
+	// Who brought the person in stays known: the ZPA asks them about the lecturer on contract.
+	if by := listed[0].EnteredBy; by == nil || by.Mail != testdata.Vier.Mail {
+		t.Errorf("after the takeover entered by %+v, want the account that entered the row", by)
 	}
 
 	// No longer the faculty's to edit, and the next night has nothing to report.

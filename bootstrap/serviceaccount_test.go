@@ -87,12 +87,14 @@ type exportDoc struct {
 			ID         string
 			Kind       string
 			Assignment *struct {
-				Name         string
-				Mail         *string
-				PersonID     *string
-				TeacherID    *string
-				ZpaID        *string
-				Confirmation *struct{ State string }
+				Name                 string
+				Mail                 *string
+				PersonID             *string
+				TeacherID            *string
+				ZpaID                *string
+				IsLecturerOnContract *bool
+				EnteredBy            *struct{ Name, Mail string }
+				Confirmation         *struct{ State string }
 			}
 		}
 	}
@@ -437,4 +439,92 @@ func TestTheExportFollowsTheDoorItIsReadThrough(t *testing.T) {
 	if !strings.HasPrefix(string(raw["zpaExport"]), `{"format":"tallox-zpa-export","version":1,`) {
 		t.Errorf("zpaExport is not the document as it is: %.120s", raw["zpaExport"])
 	}
+}
+
+// Who teaches on a contract, and whom to ask about somebody entered by hand (2026-12-17): the
+// same answer through every door that reads the assignment — the service account once published,
+// the lead's browser and full-reach token before. A plain token reads neither before publication.
+func TestTheExportSaysWhoEnteredALecturerOnContract(t *testing.T) {
+	t.Parallel()
+
+	f := assignmentHandler(t,
+		grants{testdata.Eins, []string{"LECTURER"}},
+		grants{testdata.Drei, []string{"LECTURER", "SUBJECT_GROUP_LEAD"}},
+		grants{testdata.Sechs, []string{"ADMIN"}},
+	)
+	f.leadGroup(t, testdata.Drei, f.group)
+	h := exportHandler(f)
+	_, secret := serviceAccount(t, h, "ZPA Stundenplanung")
+	lead := graphqltest.New(h).AsUser(testdata.Drei.Mail).On(graphqltest.Browser)
+
+	// The lead enters a lecturer on contract and gives them the lab; the lecture goes to an
+	// account the ZPA lists.
+	const contractMail = "lb.neun@example.org"
+	var entered struct{ CreateLocalTeacher struct{ ID string } }
+	lead.MustQuery(t, `mutation($in: LocalTeacherInput!) { createLocalTeacher(input: $in) { id } }`,
+		map[string]any{"in": map[string]any{"surname": "Neun", "givenName": "Lehrauftrag",
+			"mail": contractMail}}, &entered)
+	lead.MustQuery(t,
+		`mutation($p: ID!, $t: ID) { setAssignment(instancePartId: $p, teacherId: $t) { id } }`,
+		map[string]any{"p": f.lab, "t": entered.CreateLocalTeacher.ID}, nil)
+	f.fill(t, testdata.Drei, f.lecture, testdata.Eins)
+
+	check := func(t *testing.T, doc exportDoc, body string) {
+		t.Helper()
+		var lecture, lab *struct {
+			Name                 string
+			Mail                 *string
+			PersonID             *string
+			TeacherID            *string
+			ZpaID                *string
+			IsLecturerOnContract *bool
+			EnteredBy            *struct{ Name, Mail string }
+			Confirmation         *struct{ State string }
+		}
+		for _, p := range doc.Instances[0].Parts {
+			switch p.Kind {
+			case "LECTURE":
+				lecture = p.Assignment
+			case "LAB":
+				lab = p.Assignment
+			}
+		}
+		if lecture == nil || lab == nil {
+			t.Fatalf("both parts should be filled: %s", body)
+		}
+		if lab.IsLecturerOnContract == nil || !*lab.IsLecturerOnContract || lab.ZpaID != nil {
+			t.Errorf("lab = %+v, want a lecturer on contract without a zpaId", lab)
+		}
+		if by := lab.EnteredBy; by == nil || by.Mail != testdata.Drei.Mail || by.Name == "" {
+			t.Errorf("lab entered by %+v, want the lead who entered the lecturer", by)
+		}
+		if lecture.IsLecturerOnContract == nil || *lecture.IsLecturerOnContract ||
+			lecture.EnteredBy != nil {
+			t.Errorf("lecture = %+v, want the account's teacher row: no contract, entered by nobody",
+				lecture)
+		}
+	}
+
+	browser := lead
+	full := graphqltest.New(h).WithToken(fullReachToken(t, f.schema, testdata.Drei))
+	plain := graphqltest.New(h).WithToken(testdata.Drei.Token)
+	svc := graphqltest.New(h).WithToken(secret)
+
+	for name, c := range map[string]*graphqltest.Client{"browser": browser, "full reach": full} {
+		t.Run(name, func(t *testing.T) {
+			doc, body := readExport(t, c, f.semester)
+			check(t, doc, body)
+		})
+	}
+	// Before publication the assignment is not theirs to read, and neither is who entered it.
+	for _, c := range []*graphqltest.Client{plain, svc} {
+		_, body := readExport(t, c, f.semester)
+		graphqltest.AssertNoLeak(t, body, contractMail, testdata.Drei.Mail)
+	}
+
+	f.publish(t)
+	t.Run("service account after publication", func(t *testing.T) {
+		doc, body := readExport(t, svc, f.semester)
+		check(t, doc, body)
+	})
 }

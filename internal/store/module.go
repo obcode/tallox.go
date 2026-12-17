@@ -181,6 +181,9 @@ type teacherRow struct {
 	IsUser               bool
 	EnteredByHand        bool
 	ZpaID                string
+	EnteredByName        string
+	EnteredBySortName    string
+	EnteredByMail        string
 }
 
 func teacherFrom(row teacherRow) domain.Teacher {
@@ -199,6 +202,19 @@ func teacherFrom(row teacherRow) domain.Teacher {
 		IsUser:               row.IsUser,
 		EnteredByHand:        row.EnteredByHand,
 		ZPAID:                row.ZpaID,
+		EnteredBy:            enteredByFrom(row),
+	}
+}
+
+// enteredByFrom is the account that entered a row by hand, or nil: for a row the import created,
+// and for one whose account no longer exists.
+func enteredByFrom(row teacherRow) *domain.TeacherEnteredBy {
+	if row.EnteredByMail == "" {
+		return nil
+	}
+	return &domain.TeacherEnteredBy{
+		Name: domain.PlainName(row.EnteredByName, row.EnteredBySortName),
+		Mail: row.EnteredByMail,
 	}
 }
 

@@ -77,6 +77,19 @@ type TimetableNote {
 }
 
 """
+The timetabling office's tick on the note a subject group lead wrote on an assignment
+(`Assignment.note`). The note itself is read through `assignments` like every other field of the
+row; this says whether the office has dealt with it. It holds while the note reads as it did when it
+was ticked off: a note rewritten afterwards is open again.
+"""
+type TimetableAssignmentNote {
+  "The assignment, the same id as `Assignment.id`."
+  assignmentId: ID!
+  "Whether the note, as it reads now, is ticked off."
+  done: Boolean!
+}
+
+"""
 The timetabling view of one semester: how far the planning is, and the marks.
 
 The rows themselves are `courseInstances(semester:)` with `assignments(semester:)`.
@@ -102,6 +115,12 @@ type Timetable {
   transfers: [TimetableTransfer!]!
   "Every note of the semester, one per course instance that has one, in no particular order."
   notes: [TimetableNote!]!
+  """
+  Every assignment of the semester whose note is not empty, with whether the timetabling office has
+  ticked that note off, in no particular order. Never a wish's note: that reaches the office only
+  when a subject group lead copies it into the assignment.
+  """
+  assignmentNotes: [TimetableAssignmentNote!]!
 }
 
 extend type Query {
@@ -162,4 +181,20 @@ extend type Mutation {
     "Whether it is done."
     done: Boolean!
   ): TimetableNote! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
+  Tick off the note a subject group lead wrote on an assignment, as it reads now, or take the tick
+  back. For TIMETABLER alone, in every phase; the dean's office reads the ticks and sets none.
+
+  Refusals: `FORBIDDEN` for anybody else, `ASSIGNMENT_NOT_FOUND` when the assignment is not one of
+  the semester's or its note is empty — both alike.
+  """
+  setTimetableAssignmentNoteDone(
+    "Four digits, a hyphen and SS or WS."
+    semester: String!
+    "The assignment."
+    assignment: ID!
+    "Whether it is done."
+    done: Boolean!
+  ): TimetableAssignmentNote! @fullReach @scope(area: PLANNING, verb: WRITE)
 }

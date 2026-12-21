@@ -28,7 +28,8 @@ extend type Query {
   `isLecturerOnContract` says whether the person teaches on a contract (`null` where Tallox has no
   teacher record of them). `enteredBy` — `{ name, mail }` — is the account that entered the person
   by hand, the one to ask about them; it stays after the ZPA lists the person, and is `null` for
-  somebody the ZPA import brought in.
+  somebody the ZPA import brought in. `createdBy` carries the same value under the name the ZPA
+  reads; both keys stay in version 1.
 
   Refusals: `SEMESTER_NOT_FOUND` for a malformed code.
   """

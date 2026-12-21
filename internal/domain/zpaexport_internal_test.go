@@ -81,6 +81,10 @@ func TestTheExportSaysWhoTeachesOnAContractAndWhoEnteredThem(t *testing.T) {
 			(w.enteredBy != nil && *a.EnteredBy != *w.enteredBy) {
 			t.Errorf("%s: enteredBy = %+v, want %+v", name, a.EnteredBy, w.enteredBy)
 		}
+		if (a.CreatedBy == nil) != (w.enteredBy == nil) ||
+			(w.enteredBy != nil && *a.CreatedBy != *w.enteredBy) {
+			t.Errorf("%s: createdBy = %+v, want %+v", name, a.CreatedBy, w.enteredBy)
+		}
 	}
 
 	// On the wire, both keys are always there: null rather than missing, like every other key of
@@ -90,7 +94,8 @@ func TestTheExportSaysWhoTeachesOnAContractAndWhoEnteredThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{`"isLecturerOnContract":null`, `"enteredBy":null`,
-		`"enteredBy":{"name":"Prof. Vier","mail":"prof.vier@example.org"}`} {
+		`"enteredBy":{"name":"Prof. Vier","mail":"prof.vier@example.org"}`, `"createdBy":null`,
+		`"createdBy":{"name":"Prof. Vier","mail":"prof.vier@example.org"}`} {
 		if !strings.Contains(string(raw), key) {
 			t.Errorf("the document lacks %s", key)
 		}

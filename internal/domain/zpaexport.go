@@ -24,7 +24,8 @@ import (
 // already reads it from an uploaded file, and the document this field returns is that file.
 // Additions since: `zpaId` at the assignment; `isLecturerOnContract` and `enteredBy` at the
 // assignment (2026-12-17), so that the ZPA can tell lecturers on contract apart and knows whom to
-// ask about somebody entered by hand.
+// ask about somebody entered by hand; `createdBy` at the assignment (2026-12-21), the same value as
+// `enteredBy` under the name the ZPA's reader expects.
 //
 // Nothing here decides what may be seen. Every row comes from the services the GraphQL fields
 // use, under the caller's own actor: an assignment appears when `assignments` would show it to
@@ -155,7 +156,11 @@ type ZPAExportAssignment struct {
 	IsLecturerOnContract *bool `json:"isLecturerOnContract"`
 	// EnteredBy is the account that entered the person by hand, also after the ZPA has taken the
 	// row over; null for somebody the ZPA import brought in.
-	EnteredBy    *ZPAExportEnteredBy    `json:"enteredBy"`
+	EnteredBy *ZPAExportEnteredBy `json:"enteredBy"`
+	// CreatedBy carries the same value as EnteredBy under the name the ZPA reads (after the
+	// teacher row's created_by column). Both stay in version 1: dropping enteredBy would be a
+	// rename, and a rename is a new version.
+	CreatedBy    *ZPAExportEnteredBy    `json:"createdBy"`
 	Note         string                 `json:"note"`
 	CreatedAt    time.Time              `json:"createdAt"`
 	UpdatedAt    time.Time              `json:"updatedAt"`
@@ -455,6 +460,8 @@ func zpaExportAssignment(a Assignment, confirmed map[uuid.UUID]AssignmentConfirm
 		out.IsLecturerOnContract = &contract
 		if by := t.EnteredBy; by != nil {
 			out.EnteredBy = &ZPAExportEnteredBy{Name: by.Name, Mail: by.Mail}
+			createdBy := *out.EnteredBy
+			out.CreatedBy = &createdBy
 		}
 	}
 	return out

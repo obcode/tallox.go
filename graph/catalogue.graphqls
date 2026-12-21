@@ -475,6 +475,11 @@ type Module {
   """
   handbookUrl: String
   """
+  For a course the faculty entered itself and later merged with `mergeLocalModule`: the module from
+  the ZPA it went to, which now holds its instances. `null` for every other module.
+  """
+  mergedInto: Module
+  """
   How the module's hours divide between teachable units — two of lecture and two of laboratory,
   say.
 
@@ -1054,6 +1059,41 @@ extend type Mutation {
   ): ModuleSplitApplication! @fullReach @scope(area: PLANNING, verb: WRITE)
 
   """
+  Merge a course the faculty entered itself (`source: LOCAL`) into the module from the ZPA it
+  turned out to be, once the ZPA lists it.
+
+  Everything moves to the ZPA module: the instances with their parts — and so with their wishes
+  and assignments; ids of instances and parts stay as they are, in `zpaExport` only `module`
+  changes — and the competences, reservations, wish limits and subscriptions. Where both modules
+  have an entry for the same thing, the ZPA module's stays: its split (as a whole), its subject
+  group, a competence of the same person; of two reservations of the same person the ZPA module's
+  stays with the higher priority. The ZPA module's own attributes are not touched. Every semester
+  moves, `FINAL` ones too. The local course is taken out of the lists and points at the ZPA
+  module (`Module.mergedInto`); it cannot be changed or brought back afterwards.
+
+  If the ZPA module already has a cohort the local course has too — same semester, programme and
+  track, or a covered cohort on both sides — nothing is written and `collisions` names the pairs:
+  putting two cohorts together is a person's decision. `dryRun` shows the same answer without
+  writing.
+
+  Allowed for whoever may call `setModuleComponents` on *both* modules — the lead of the home
+  programme or of the subject group, and the dean's office. `@fullReach` because it moves rows a
+  plain token may not read. The answer carries instances only.
+
+  Refusals: `MODULE_NOT_FOUND` (no local course with that id), `MODULE_MERGED` (merged already),
+  `MODULE_MERGE_TARGET_INVALID` (not an active module from the ZPA), `NOT_YOUR_MODULE` and the
+  two scope-missing codes.
+  """
+  mergeLocalModule(
+    "The course the faculty entered itself."
+    localModuleId: ID!
+    "The module from the ZPA it is merged into."
+    zpaModuleId: ID!
+    "Report what would happen and write nothing."
+    dryRun: Boolean! = false
+  ): ModuleMerge! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
   Mark a module as a practice-accompanying course (PBLV), or take the mark back.
 
   The process gives PBLVs out last, so that they are not snapped up as gap fillers. The examination
@@ -1113,6 +1153,30 @@ type ModuleSplitRefusal {
   code: String!
   "The sentence to show."
   message: String!
+}
+
+"""
+The answer of `mergeLocalModule`, or of its dry run.
+"""
+type ModuleMerge {
+  "True when nothing was written on purpose."
+  dryRun: Boolean!
+  "True when the merge was written: not a dry run, and no collision."
+  merged: Boolean!
+  "The instances that move — after a merge as they are now, under the ZPA module."
+  moved: [CourseInstance!]!
+  "The cohorts in the way. Any of them means nothing was written."
+  collisions: [ModuleMergeCollision!]!
+}
+
+"""
+A cohort of the local course that the ZPA module already has in the same semester and programme.
+"""
+type ModuleMergeCollision {
+  "The local course's cohort."
+  local: CourseInstance!
+  "The ZPA module's cohort it collides with."
+  existing: CourseInstance!
 }
 
 """

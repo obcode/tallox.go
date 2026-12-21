@@ -295,6 +295,17 @@ func (f *fakeDemandStore) ApplyModuleSplit(_ context.Context, _ uuid.UUID,
 	return domain.SplitApplication{DryRun: dryRun}, nil
 }
 
+// MergeLocalModule is exercised against PostgreSQL (store.TestMerge…), its permission through
+// the doors in bootstrap.
+func (f *fakeDemandStore) MergeLocalModule(_ context.Context, _, _, _ uuid.UUID, dryRun bool,
+) (domain.ModuleMerge, error) {
+	return domain.ModuleMerge{DryRun: dryRun}, nil
+}
+
+func (f *fakeDemandStore) ModuleMergedInto(context.Context, uuid.UUID) (*uuid.UUID, error) {
+	return nil, nil
+}
+
 func (f *fakeDemandStore) ProgrammeQuotas(_ context.Context, studyYear int) ([]domain.ProgrammeQuota, error) {
 	f.quotaYears = append(f.quotaYears, studyYear)
 	out := []domain.ProgrammeQuota{}

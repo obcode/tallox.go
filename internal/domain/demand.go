@@ -912,4 +912,11 @@ type DemandStore interface {
 	// for which instances it may remove parts; for the others it only changes hours and adds.
 	ApplyModuleSplit(ctx context.Context, moduleID uuid.UUID,
 		mayRemove func(SplitInstanceScope) bool, dryRun bool) (SplitApplication, error)
+	// MergeLocalModule moves everything hanging off a local course to a ZPA module, in one
+	// transaction, and rolls back on dryRun or when a cohort collides. ErrModuleMerged when the
+	// course was merged meanwhile.
+	MergeLocalModule(ctx context.Context, localID, targetID uuid.UUID, by uuid.UUID,
+		dryRun bool) (ModuleMerge, error)
+	// ModuleMergedInto is where a merged local course went, or nil.
+	ModuleMergedInto(ctx context.Context, moduleID uuid.UUID) (*uuid.UUID, error)
 }

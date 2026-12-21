@@ -94,6 +94,7 @@ type exportDoc struct {
 				ZpaID                *string
 				IsLecturerOnContract *bool
 				EnteredBy            *struct{ Name, Mail string }
+				CreatedBy            *struct{ Name, Mail string }
 				Confirmation         *struct{ State string }
 			}
 		}
@@ -479,6 +480,7 @@ func TestTheExportSaysWhoEnteredALecturerOnContract(t *testing.T) {
 			ZpaID                *string
 			IsLecturerOnContract *bool
 			EnteredBy            *struct{ Name, Mail string }
+			CreatedBy            *struct{ Name, Mail string }
 			Confirmation         *struct{ State string }
 		}
 		for _, p := range doc.Instances[0].Parts {
@@ -498,8 +500,11 @@ func TestTheExportSaysWhoEnteredALecturerOnContract(t *testing.T) {
 		if by := lab.EnteredBy; by == nil || by.Mail != testdata.Drei.Mail || by.Name == "" {
 			t.Errorf("lab entered by %+v, want the lead who entered the lecturer", by)
 		}
+		if by := lab.CreatedBy; by == nil || *by != *lab.EnteredBy {
+			t.Errorf("lab createdBy %+v, want the same as enteredBy", by)
+		}
 		if lecture.IsLecturerOnContract == nil || *lecture.IsLecturerOnContract ||
-			lecture.EnteredBy != nil {
+			lecture.EnteredBy != nil || lecture.CreatedBy != nil {
 			t.Errorf("lecture = %+v, want the account's teacher row: no contract, entered by nobody",
 				lecture)
 		}

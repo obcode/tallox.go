@@ -402,6 +402,7 @@ type ComplexityRoot struct {
 		InCatalogue             func(childComplexity int, programme string) int
 		IndependentWork         func(childComplexity int) int
 		Kind                    func(childComplexity int) int
+		MergedInto              func(childComplexity int) int
 		Name                    func(childComplexity int) int
 		Offerings               func(childComplexity int) int
 		Official                func(childComplexity int) int
@@ -424,6 +425,18 @@ type ComplexityRoot struct {
 		Kind          func(childComplexity int) int
 		Position      func(childComplexity int) int
 		TeachingHours func(childComplexity int) int
+	}
+
+	ModuleMerge struct {
+		Collisions func(childComplexity int) int
+		DryRun     func(childComplexity int) int
+		Merged     func(childComplexity int) int
+		Moved      func(childComplexity int) int
+	}
+
+	ModuleMergeCollision struct {
+		Existing func(childComplexity int) int
+		Local    func(childComplexity int) int
 	}
 
 	ModuleOffering struct {
@@ -495,6 +508,7 @@ type ComplexityRoot struct {
 		DuplicateCourseInstance           func(childComplexity int, id string, track string, sourceTrack *string) int
 		FreezeDesiredHours                func(childComplexity int, code string) int
 		MarkTimetableTransferred          func(childComplexity int, semester string, courseInstance string) int
+		MergeLocalModule                  func(childComplexity int, localModuleID string, zpaModuleID string, dryRun bool) int
 		PauseNotifications                func(childComplexity int, until *model.Date) int
 		PlanDemand                        func(childComplexity int, semester string, programme string, entries []*model.DemandEntryInput, dryRun bool) int
 		ProjectZpaCatalogue               func(childComplexity int) int
@@ -2490,6 +2504,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Module.Kind(childComplexity), true
+	case "Module.mergedInto":
+		if e.ComplexityRoot.Module.MergedInto == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Module.MergedInto(childComplexity), true
 	case "Module.name":
 		if e.ComplexityRoot.Module.Name == nil {
 			break
@@ -2610,6 +2630,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModuleComponent.TeachingHours(childComplexity), true
+
+	case "ModuleMerge.collisions":
+		if e.ComplexityRoot.ModuleMerge.Collisions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMerge.Collisions(childComplexity), true
+	case "ModuleMerge.dryRun":
+		if e.ComplexityRoot.ModuleMerge.DryRun == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMerge.DryRun(childComplexity), true
+	case "ModuleMerge.merged":
+		if e.ComplexityRoot.ModuleMerge.Merged == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMerge.Merged(childComplexity), true
+	case "ModuleMerge.moved":
+		if e.ComplexityRoot.ModuleMerge.Moved == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMerge.Moved(childComplexity), true
+
+	case "ModuleMergeCollision.existing":
+		if e.ComplexityRoot.ModuleMergeCollision.Existing == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMergeCollision.Existing(childComplexity), true
+	case "ModuleMergeCollision.local":
+		if e.ComplexityRoot.ModuleMergeCollision.Local == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleMergeCollision.Local(childComplexity), true
 
 	case "ModuleOffering.baskets":
 		if e.ComplexityRoot.ModuleOffering.Baskets == nil {
@@ -3042,6 +3100,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MarkTimetableTransferred(childComplexity, args["semester"].(string), args["courseInstance"].(string)), true
+	case "Mutation.mergeLocalModule":
+		if e.ComplexityRoot.Mutation.MergeLocalModule == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mergeLocalModule_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MergeLocalModule(childComplexity, args["localModuleId"].(string), args["zpaModuleId"].(string), args["dryRun"].(bool)), true
 	case "Mutation.pauseNotifications":
 		if e.ComplexityRoot.Mutation.PauseNotifications == nil {
 			break
@@ -7169,6 +7238,11 @@ type Module {
   """
   handbookUrl: String
   """
+  For a course the faculty entered itself and later merged with ` + "`" + `mergeLocalModule` + "`" + `: the module from
+  the ZPA it went to, which now holds its instances. ` + "`" + `null` + "`" + ` for every other module.
+  """
+  mergedInto: Module
+  """
   How the module's hours divide between teachable units — two of lecture and two of laboratory,
   say.
 
@@ -7748,6 +7822,41 @@ extend type Mutation {
   ): ModuleSplitApplication! @fullReach @scope(area: PLANNING, verb: WRITE)
 
   """
+  Merge a course the faculty entered itself (` + "`" + `source: LOCAL` + "`" + `) into the module from the ZPA it
+  turned out to be, once the ZPA lists it.
+
+  Everything moves to the ZPA module: the instances with their parts — and so with their wishes
+  and assignments; ids of instances and parts stay as they are, in ` + "`" + `zpaExport` + "`" + ` only ` + "`" + `module` + "`" + `
+  changes — and the competences, reservations, wish limits and subscriptions. Where both modules
+  have an entry for the same thing, the ZPA module's stays: its split (as a whole), its subject
+  group, a competence of the same person; of two reservations of the same person the ZPA module's
+  stays with the higher priority. The ZPA module's own attributes are not touched. Every semester
+  moves, ` + "`" + `FINAL` + "`" + ` ones too. The local course is taken out of the lists and points at the ZPA
+  module (` + "`" + `Module.mergedInto` + "`" + `); it cannot be changed or brought back afterwards.
+
+  If the ZPA module already has a cohort the local course has too — same semester, programme and
+  track, or a covered cohort on both sides — nothing is written and ` + "`" + `collisions` + "`" + ` names the pairs:
+  putting two cohorts together is a person's decision. ` + "`" + `dryRun` + "`" + ` shows the same answer without
+  writing.
+
+  Allowed for whoever may call ` + "`" + `setModuleComponents` + "`" + ` on *both* modules — the lead of the home
+  programme or of the subject group, and the dean's office. ` + "`" + `@fullReach` + "`" + ` because it moves rows a
+  plain token may not read. The answer carries instances only.
+
+  Refusals: ` + "`" + `MODULE_NOT_FOUND` + "`" + ` (no local course with that id), ` + "`" + `MODULE_MERGED` + "`" + ` (merged already),
+  ` + "`" + `MODULE_MERGE_TARGET_INVALID` + "`" + ` (not an active module from the ZPA), ` + "`" + `NOT_YOUR_MODULE` + "`" + ` and the
+  two scope-missing codes.
+  """
+  mergeLocalModule(
+    "The course the faculty entered itself."
+    localModuleId: ID!
+    "The module from the ZPA it is merged into."
+    zpaModuleId: ID!
+    "Report what would happen and write nothing."
+    dryRun: Boolean! = false
+  ): ModuleMerge! @fullReach @scope(area: PLANNING, verb: WRITE)
+
+  """
   Mark a module as a practice-accompanying course (PBLV), or take the mark back.
 
   The process gives PBLVs out last, so that they are not snapped up as gap fillers. The examination
@@ -7807,6 +7916,30 @@ type ModuleSplitRefusal {
   code: String!
   "The sentence to show."
   message: String!
+}
+
+"""
+The answer of ` + "`" + `mergeLocalModule` + "`" + `, or of its dry run.
+"""
+type ModuleMerge {
+  "True when nothing was written on purpose."
+  dryRun: Boolean!
+  "True when the merge was written: not a dry run, and no collision."
+  merged: Boolean!
+  "The instances that move — after a merge as they are now, under the ZPA module."
+  moved: [CourseInstance!]!
+  "The cohorts in the way. Any of them means nothing was written."
+  collisions: [ModuleMergeCollision!]!
+}
+
+"""
+A cohort of the local course that the ZPA module already has in the same semester and programme.
+"""
+type ModuleMergeCollision {
+  "The local course's cohort."
+  local: CourseInstance!
+  "The ZPA module's cohort it collides with."
+  existing: CourseInstance!
 }
 
 """
@@ -9644,7 +9777,7 @@ enum ScopeArea {
 
   ` + "`" + `assignments` + "`" + `, ` + "`" + `myAssignments` + "`" + `, ` + "`" + `myAssignmentConfirmation` + "`" + `, ` + "`" + `assignmentConfirmations` + "`" + `,
   ` + "`" + `confirmMyAssignments` + "`" + `, ` + "`" + `assignedTeachingHours` + "`" + `, ` + "`" + `setAssignment` + "`" + `, ` + "`" + `clearAssignment` + "`" + `, ` + "`" + `setCourseInstanceFormat` + "`" + `, ` + "`" + `setCourseInstanceCiE` + "`" + `,
-  ` + "`" + `setModuleComponents` + "`" + `, ` + "`" + `applyModuleSplitToInstances` + "`" + `, ` + "`" + `setModuleProjectBased` + "`" + `,
+  ` + "`" + `setModuleComponents` + "`" + `, ` + "`" + `applyModuleSplitToInstances` + "`" + `, ` + "`" + `mergeLocalModule` + "`" + `, ` + "`" + `setModuleProjectBased` + "`" + `,
   ` + "`" + `setModuleSemesterSpan` + "`" + `, ` + "`" + `createLocalModule` + "`" + `, ` + "`" + `changeLocalModule` + "`" + `,
   ` + "`" + `createLocalTeacher` + "`" + `, ` + "`" + `changeLocalTeacher` + "`" + `,
   ` + "`" + `setProgrammePlanningStatus` + "`" + `, ` + "`" + `setProgrammeDegree` + "`" + `, ` + "`" + `declareCourseInstance` + "`" + `, ` + "`" + `duplicateCourseInstance` + "`" + `,
@@ -13471,6 +13604,8 @@ func (ec *executionContext) childFields_Module(ctx context.Context, field graphq
 		return ec.fieldContext_Module_zpaId(ctx, field)
 	case "handbookUrl":
 		return ec.fieldContext_Module_handbookUrl(ctx, field)
+	case "mergedInto":
+		return ec.fieldContext_Module_mergedInto(ctx, field)
 	case "components":
 		return ec.fieldContext_Module_components(ctx, field)
 	case "componentHours":
@@ -13511,6 +13646,30 @@ func (ec *executionContext) childFields_ModuleComponent(ctx context.Context, fie
 		return ec.fieldContext_ModuleComponent_position(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ModuleComponent", field.Name)
+}
+
+func (ec *executionContext) childFields_ModuleMerge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "dryRun":
+		return ec.fieldContext_ModuleMerge_dryRun(ctx, field)
+	case "merged":
+		return ec.fieldContext_ModuleMerge_merged(ctx, field)
+	case "moved":
+		return ec.fieldContext_ModuleMerge_moved(ctx, field)
+	case "collisions":
+		return ec.fieldContext_ModuleMerge_collisions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModuleMerge", field.Name)
+}
+
+func (ec *executionContext) childFields_ModuleMergeCollision(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "local":
+		return ec.fieldContext_ModuleMergeCollision_local(ctx, field)
+	case "existing":
+		return ec.fieldContext_ModuleMergeCollision_existing(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModuleMergeCollision", field.Name)
 }
 
 func (ec *executionContext) childFields_ModuleOffering(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

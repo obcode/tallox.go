@@ -8,6 +8,7 @@ package graph
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/obcode/tallox.go/graph/generated"
@@ -23,6 +24,11 @@ func (r *moduleResolver) HandbookURL(ctx context.Context, obj *model.Module) (*s
 		return nil, nil
 	}
 	return &url, nil
+}
+
+// MergedInto is the resolver for the mergedInto field.
+func (r *moduleResolver) MergedInto(ctx context.Context, obj *model.Module) (*model.Module, error) {
+	panic(fmt.Errorf("not implemented: MergedInto - mergedInto"))
 }
 
 // DutyStatus is the resolver for the dutyStatus field.
@@ -207,6 +213,11 @@ func (r *mutationResolver) ApplyModuleSplitToInstances(ctx context.Context, modu
 		return nil, catalogueUserFacing(actor, err)
 	}
 	return splitApplicationModel(applied), nil
+}
+
+// MergeLocalModule is the resolver for the mergeLocalModule field.
+func (r *mutationResolver) MergeLocalModule(ctx context.Context, localModuleID string, zpaModuleID string, dryRun bool) (*model.ModuleMerge, error) {
+	panic(fmt.Errorf("not implemented: MergeLocalModule - mergeLocalModule"))
 }
 
 // SetModuleProjectBased is the resolver for the setModuleProjectBased field.

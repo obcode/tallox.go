@@ -153,7 +153,7 @@ enum ScopeArea {
 
   `assignments`, `myAssignments`, `myAssignmentConfirmation`, `assignmentConfirmations`,
   `confirmMyAssignments`, `assignedTeachingHours`, `setAssignment`, `clearAssignment`, `setCourseInstanceFormat`, `setCourseInstanceCiE`,
-  `setModuleComponents`, `applyModuleSplitToInstances`, `setModuleProjectBased`,
+  `setModuleComponents`, `applyModuleSplitToInstances`, `mergeLocalModule`, `setModuleProjectBased`,
   `setModuleSemesterSpan`, `createLocalModule`, `changeLocalModule`,
   `createLocalTeacher`, `changeLocalTeacher`,
   `setProgrammePlanningStatus`, `setProgrammeDegree`, `declareCourseInstance`, `duplicateCourseInstance`,

@@ -1231,6 +1231,26 @@ type ModuleFilter struct {
 	ProjectBased *bool `json:"projectBased,omitempty"`
 }
 
+// The answer of `mergeLocalModule`, or of its dry run.
+type ModuleMerge struct {
+	// True when nothing was written on purpose.
+	DryRun bool `json:"dryRun"`
+	// True when the merge was written: not a dry run, and no collision.
+	Merged bool `json:"merged"`
+	// The instances that move — after a merge as they are now, under the ZPA module.
+	Moved []*CourseInstance `json:"moved"`
+	// The cohorts in the way. Any of them means nothing was written.
+	Collisions []*ModuleMergeCollision `json:"collisions"`
+}
+
+// A cohort of the local course that the ZPA module already has in the same semester and programme.
+type ModuleMergeCollision struct {
+	// The local course's cohort.
+	Local *CourseInstance `json:"local"`
+	// The ZPA module's cohort it collides with.
+	Existing *CourseInstance `json:"existing"`
+}
+
 // A module as a subject group refers to it: enough to recognise, and no more.
 //
 // The counterpart of `SubjectGroupRef`, and it exists for the same reason: a full `Module` carries

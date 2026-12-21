@@ -1075,6 +1075,7 @@ type Querier interface {
 	// that semester's assignments are public yet. Locked, so that a cohort withdrawn while its parts
 	// are being rewritten waits rather than leaving the rewrite pointing at nothing.
 	InstancesForSplit(ctx context.Context, moduleID uuid.UUID) ([]InstancesForSplitRow, error)
+	InstancesOfModule(ctx context.Context, moduleID uuid.UUID) ([]uuid.UUID, error)
 	// A cohort withdrawn with dropWishes: its wishes go, and each leaves a lapsed_wish row so that its
 	// owner can be told. A write, not a read — nothing comes back but the number of rows, and that
 	// number goes nowhere but the caller's check that the delete can proceed.
@@ -1249,6 +1250,16 @@ type Querier interface {
 	// which takes FOR SHARE; the foreign key check of an assignment only takes FOR KEY SHARE, and that
 	// alone would let a fill slip past a part that is just being given away.
 	LockInstancePart(ctx context.Context, id uuid.UUID) (LockInstancePartRow, error)
+	// Merging a course the faculty entered itself into the ZPA module it turned out to be.
+	//
+	// Every statement runs inside one transaction opened by store.Demand.MergeLocalModule, after both
+	// module rows are locked. Rows that can exist on both sides at once — a competence of the same
+	// person, a reservation, a split, a subject group — keep the ZPA module's, which is the row the
+	// import keeps up to date; the local course's leftovers are removed where they would otherwise
+	// stay visible on an inactive row.
+	// Both rows, in id order, so that two merges touching the same pair cannot deadlock. FOR UPDATE
+	// also holds back an instance being declared on either row until the merge is done.
+	LockModulesForMerge(ctx context.Context, ids []uuid.UUID) ([]LockModulesForMergeRow, error)
 	// One dispatcher at a time, across replicas: the detection queries are idempotent, but two of
 	// them interleaving could each see the other's fact as not yet announced.
 	//
@@ -1274,6 +1285,7 @@ type Querier interface {
 	// Retried until the attempts run out, then FAILED — which the nightly report counts.
 	MarkMailFailed(ctx context.Context, arg MarkMailFailedParams) error
 	MarkMailSent(ctx context.Context, id uuid.UUID) error
+	MarkModuleMerged(ctx context.Context, arg MarkModuleMergedParams) (int64, error)
 	MarkNotificationEventsFannedOut(ctx context.Context, eventIds []uuid.UUID) error
 	// Make this semester the one being planned.
 	//
@@ -1303,6 +1315,10 @@ type Querier interface {
 	// For one subject group: every member and how many of its compulsory modules they can teach.
 	// Refused in internal/domain unless the caller may read every competence in the group.
 	MemberCompulsoryCounts(ctx context.Context, subjectGroupID uuid.UUID) ([]MemberCompulsoryCountsRow, error)
+	// A reservation on both rows for the same person, semester and programme: the ZPA module's row
+	// stays and takes the higher of the two priorities (1 is the highest), so nobody's reservation
+	// gets weaker by a merge; its note is kept unless it has none.
+	MergeAdvanceWishes(ctx context.Context, arg MergeAdvanceWishesParams) error
 	// Somebody who wished for both cohorts keeps one wish after the merge, and it carries both of their
 	// notes: nobody's own words are dropped because a programme lead merged two cohorts. The same rule
 	// migration 16 applied when wishes moved from parts to instances — joined with " · ", truncated to
@@ -1312,6 +1328,20 @@ type Querier interface {
 	// cohort and part of the other still offers the larger of the two after the merge, and a wish for
 	// a whole cohort (NULL) stays one for the whole. Neither offer shrinks because two cohorts merged.
 	MergeCollidingWishShares(ctx context.Context, arg MergeCollidingWishSharesParams) error
+	// A person or teacher with a competence on both rows keeps the ZPA module's.
+	MergeCompetences(ctx context.Context, arg MergeCompetencesParams) error
+	// Rows that only remember which module an instance belonged to, and have no uniqueness over it.
+	MergeInstanceHistory(ctx context.Context, arg MergeInstanceHistoryParams) error
+	// One statement for all instances, so that a covered cohort and the cohort covering it move
+	// together and the coverage key (which names the module) holds at the end of the statement.
+	MergeInstances(ctx context.Context, arg MergeInstancesParams) error
+	// All or nothing: a split is one statement about a module, so a ZPA module that has one keeps it
+	// whole, and the local course's stays with the inactive row.
+	MergeModuleSplit(ctx context.Context, arg MergeModuleSplitParams) error
+	// The ZPA module keeps its subject group if it has one; otherwise it takes the local course's.
+	MergeModuleSubjectGroup(ctx context.Context, arg MergeModuleSubjectGroupParams) error
+	MergeSubscriptions(ctx context.Context, arg MergeSubscriptionsParams) error
+	MergeWishTrackLimits(ctx context.Context, arg MergeWishTrackLimitsParams) error
 	ModuleByID(ctx context.Context, id uuid.UUID) (ModuleByIDRow, error)
 	// The splits of a set of modules, in one statement.
 	ModuleComponentsFor(ctx context.Context, moduleIds []uuid.UUID) ([]ModuleComponentsForRow, error)
@@ -1331,6 +1361,11 @@ type Querier interface {
 	// Imported rows answer false: their `active` is the examination office's flag, not a decision
 	// of this faculty, and planning has never asked about it.
 	ModuleIsTakenOutOfLists(ctx context.Context, id uuid.UUID) (bool, error)
+	// Cohorts of the local course that the ZPA module already has in the same semester and programme:
+	// the same track, or — the one-covered-cohort rule — a covered cohort on both sides.
+	ModuleMergeCollisions(ctx context.Context, arg ModuleMergeCollisionsParams) ([]ModuleMergeCollisionsRow, error)
+	// Where a merged local course went; NULL for every other row.
+	ModuleMergedInto(ctx context.Context, id uuid.UUID) (uuid.NullUUID, error)
 	// Where a set of modules counts, in one statement, joined to the regulations they count in.
 	//
 	// Unfiltered by programme on purpose, even when the list was filtered by one. A module's
@@ -2104,7 +2139,8 @@ type Querier interface {
 	// The home programme is not among the editable fields: it is what the permission is judged
 	// against, so moving it would be moving the row out of the reach of the person doing it. The
 	// WHERE clause names the source, so this can never touch an imported row — a mistyped id then
-	// changes nothing rather than editing the catalogue.
+	// changes nothing rather than editing the catalogue. A merged course is no longer one to edit:
+	// bringing it back into the lists would show a second row for a course whose instances moved.
 	UpdateLocalModule(ctx context.Context, arg UpdateLocalModuleParams) (UpdateLocalModuleRow, error)
 	// Correct one, or take it out of the lists with active = false. The WHERE clause names the
 	// source, so this can never touch a row the import owns: a mistyped id changes nothing.

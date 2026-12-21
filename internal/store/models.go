@@ -224,6 +224,9 @@ type Module struct {
 	SemesterSpan           int16
 	OtherLanguage          *string
 	OtherLanguageSource    string
+	MergedIntoID           uuid.NullUUID
+	MergedAt               pgtype.Timestamptz
+	MergedBy               uuid.NullUUID
 }
 
 type ModuleComponent struct {

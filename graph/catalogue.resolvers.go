@@ -8,7 +8,6 @@ package graph
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/obcode/tallox.go/graph/generated"
@@ -28,7 +27,27 @@ func (r *moduleResolver) HandbookURL(ctx context.Context, obj *model.Module) (*s
 
 // MergedInto is the resolver for the mergedInto field.
 func (r *moduleResolver) MergedInto(ctx context.Context, obj *model.Module) (*model.Module, error) {
-	panic(fmt.Errorf("not implemented: MergedInto - mergedInto"))
+	// Only an inactive local course can have been merged; every other row answers without a query,
+	// so a catalogue list that asks for the field costs nothing extra.
+	if obj.Domain.Source != domain.ModuleSourceLocal || obj.Domain.Active {
+		return nil, nil
+	}
+	actor := principal.From(ctx)
+	into, err := r.Demand.ModuleMergedInto(ctx, actor, obj.Domain.ID)
+	if err != nil {
+		return nil, catalogueUserFacing(actor, err)
+	}
+	if into == nil {
+		return nil, nil
+	}
+	module, err := r.Catalogue.ModuleByID(ctx, actor, *into)
+	if err != nil {
+		return nil, catalogueUserFacing(actor, err)
+	}
+	if module == nil {
+		return nil, nil
+	}
+	return moduleModel(*module), nil
 }
 
 // DutyStatus is the resolver for the dutyStatus field.
@@ -217,7 +236,21 @@ func (r *mutationResolver) ApplyModuleSplitToInstances(ctx context.Context, modu
 
 // MergeLocalModule is the resolver for the mergeLocalModule field.
 func (r *mutationResolver) MergeLocalModule(ctx context.Context, localModuleID string, zpaModuleID string, dryRun bool) (*model.ModuleMerge, error) {
-	panic(fmt.Errorf("not implemented: MergeLocalModule - mergeLocalModule"))
+	actor := principal.From(ctx)
+
+	local, err := uuid.Parse(localModuleID)
+	if err != nil {
+		return nil, badRequest("MODULE_NOT_FOUND", domain.ErrModuleNotFound.Error())
+	}
+	target, err := uuid.Parse(zpaModuleID)
+	if err != nil {
+		return nil, badRequest("MODULE_MERGE_TARGET_INVALID", domain.ErrMergeTargetInvalid.Error())
+	}
+	merged, err := r.Demand.MergeLocalModule(ctx, actor, local, target, dryRun)
+	if err != nil {
+		return nil, catalogueUserFacing(actor, err)
+	}
+	return moduleMergeModel(merged), nil
 }
 
 // SetModuleProjectBased is the resolver for the setModuleProjectBased field.

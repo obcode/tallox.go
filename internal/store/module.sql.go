@@ -1294,7 +1294,7 @@ SET name = $2,
     kind = $7,
     active = $8,
     updated_at = now()
-WHERE id = $1 AND source = 'LOCAL'
+WHERE id = $1 AND source = 'LOCAL' AND merged_into_id IS NULL
 RETURNING id, name, home_programme_id, responsible_teacher_id, course_type, frequency,
        contact_hours_per_week, credits, active, official, retired_at, zpa_module_ref,
        source, kind
@@ -1333,7 +1333,8 @@ type UpdateLocalModuleRow struct {
 // The home programme is not among the editable fields: it is what the permission is judged
 // against, so moving it would be moving the row out of the reach of the person doing it. The
 // WHERE clause names the source, so this can never touch an imported row — a mistyped id then
-// changes nothing rather than editing the catalogue.
+// changes nothing rather than editing the catalogue. A merged course is no longer one to edit:
+// bringing it back into the lists would show a second row for a course whose instances moved.
 func (q *Queries) UpdateLocalModule(ctx context.Context, arg UpdateLocalModuleParams) (UpdateLocalModuleRow, error) {
 	row := q.db.QueryRow(ctx, updateLocalModule,
 		arg.ID,

@@ -427,3 +427,22 @@ func instanceUseModel(c *domain.InstanceUse) *model.InstanceUse {
 	m := model.InstanceUse(*c)
 	return &m
 }
+
+func moduleMergeModel(m domain.ModuleMerge) *model.ModuleMerge {
+	out := &model.ModuleMerge{
+		DryRun:     m.DryRun,
+		Merged:     m.Merged,
+		Moved:      make([]*model.CourseInstance, 0, len(m.Moved)),
+		Collisions: make([]*model.ModuleMergeCollision, 0, len(m.Collisions)),
+	}
+	for _, i := range m.Moved {
+		out.Moved = append(out.Moved, courseInstanceModel(i))
+	}
+	for _, c := range m.Collisions {
+		out.Collisions = append(out.Collisions, &model.ModuleMergeCollision{
+			Local:    courseInstanceModel(c.Local),
+			Existing: courseInstanceModel(c.Existing),
+		})
+	}
+	return out
+}

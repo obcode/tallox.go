@@ -45,6 +45,7 @@ Kollegium — das gehört nach `tallox.dev`.
 - [Mail: Abos und Rundmails](notifications.md) — Abgleich statt Hooks, 10 min Entprellung, Opt-in, nur eigene Zeilen, nur person.mail; Advisory Lock pro Schema
 - [Große Fächer](big-courses.md) — FKR-Regel als Übersicht je Prof: was groß heißt, Soll/Ist, Leitungen und Dekanat sehen alle, sonst nur die eigene Zeile
 - [Technische Konten und ZPA-Export](service-accounts.md) — seit 2026-12-10: `person`-Zeile mit Kennzeichen, nur `EXPORT:READ`, Verwaltung nur im Browser durch ADMIN, `zpaExport` im Format v1 des Skripts
+- [Zusammenführen mit dem ZPA-Modul](module-merge.md) — seit 2026-12-21: alles zieht um, ZPA-Seite gewinnt (Vormerkung: höhere Priorität), Zusammenstoß lehnt ab, Regel an beiden Zeilen + volle Reichweite
 - [Stundenplanung](timetabler.md) — TIMETABLER liest alle Zuteilungen (vor Veröffentlichung nur volle Reichweite), Dekanat liest mit, Haken „ins ZPA übernommen“ mit abgeleitetem „geändert seit Übernahme“; Zuteilungsnotizen abhaken (Digest, umgeschrieben = wieder offen)
 
 <!-- Weitere Notizen entstehen mit dem Code. Konventionen für neue Einträge:

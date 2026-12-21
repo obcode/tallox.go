@@ -285,6 +285,35 @@ func catalogueUserFacing(actor principal.Actor, err error) error {
 				Extensions: map[string]any{"code": "NOT_YOUR_MODULE"},
 			}
 		}
+	case errors.Is(err, domain.ErrNotYourModuleMerge):
+		// The split rule on both rows, so the same two "scope missing" codes come first.
+		switch reason := policy.ModuleSplitRefusal(actor); reason {
+		case policy.SubjectGroupScopeMissingReason:
+			return &gqlerror.Error{
+				Message:    reason,
+				Extensions: map[string]any{"code": "SUBJECT_GROUP_SCOPE_MISSING"},
+			}
+		case policy.ProgrammeScopeMissingReason:
+			return &gqlerror.Error{
+				Message:    reason,
+				Extensions: map[string]any{"code": "PROGRAMME_SCOPE_MISSING"},
+			}
+		default:
+			return &gqlerror.Error{
+				Message:    policy.ModuleMergeReason,
+				Extensions: map[string]any{"code": "NOT_YOUR_MODULE"},
+			}
+		}
+	case errors.Is(err, domain.ErrModuleMerged):
+		return &gqlerror.Error{
+			Message:    domain.ErrModuleMerged.Error(),
+			Extensions: map[string]any{"code": "MODULE_MERGED"},
+		}
+	case errors.Is(err, domain.ErrMergeTargetInvalid):
+		return &gqlerror.Error{
+			Message:    domain.ErrMergeTargetInvalid.Error(),
+			Extensions: map[string]any{"code": "MODULE_MERGE_TARGET_INVALID"},
+		}
 	case errors.Is(err, domain.ErrComponentInvalid):
 		return &gqlerror.Error{
 			Message:    err.Error(),

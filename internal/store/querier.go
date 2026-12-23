@@ -919,6 +919,8 @@ type Querier interface {
 	DetectWishWindows(ctx context.Context, cutoff time.Time) (int64, error)
 	// An announced instance that no longer exists, told to whoever heard it was on.
 	DetectWithdrawnInstances(ctx context.Context) (int64, error)
+	// The folded row's competences that FoldTeacherCompetences took into the surviving row's.
+	DropFoldedTeacherCompetences(ctx context.Context, arg DropFoldedTeacherCompetencesParams) (int64, error)
 	// A mail queued for somebody who has since been deactivated is not sent.
 	DropMailToInactive(ctx context.Context) (int64, error)
 	// What is to be sent now, with everything a mail says about it: immediate deliveries always,
@@ -997,6 +999,9 @@ type Querier interface {
 	FillInstancePart(ctx context.Context, arg FillInstancePartParams) (uuid.UUID, error)
 	FinishCatalogueProjection(ctx context.Context, arg FinishCatalogueProjectionParams) (FinishCatalogueProjectionRow, error)
 	FinishZPASyncRun(ctx context.Context, arg FinishZPASyncRunParams) (ZpaSyncRun, error)
+	// Where both rows hold a competence for the same module, the surviving row keeps one: CAN_TEACH if
+	// either said so, and both notes when they differ (bounded like every note).
+	FoldTeacherCompetences(ctx context.Context, arg FoldTeacherCompetencesParams) (int64, error)
 	// From here on only the dean's office changes a desired figure. Idempotent and first timestamp
 	// wins, like the publications: a second click is not a second deadline, and who closed it is
 	// whoever closed it first.
@@ -1293,6 +1298,11 @@ type Querier interface {
 	// same values. planning_set_at moves, and that is intended — it records the most recent time
 	// somebody decided this, which is what a reader of the audit wants to know.
 	MarkPlanningSemester(ctx context.Context, arg MarkPlanningSemesterParams) (Semester, error)
+	// The folded row: inactive, pointing at the surviving one. Who brought the person into Tallox by
+	// hand stays known on the surviving row when it has nobody of its own — the ZPA asks that person
+	// about the lecturer on contract, as after an adoption. The module responsibility moves along
+	// here too, though LinkModuleResponsibles re-derives it from the address later in the same run.
+	MarkTeacherMerged(ctx context.Context, arg MarkTeacherMergedParams) (int64, error)
 	// The timetabling office's mark "transferred to the examination office" (migration 20261129120000).
 	//
 	// Whether a mark is still current is derived here and nowhere else: the stored snapshot against
@@ -1417,6 +1427,11 @@ type Querier interface {
 	// references the row — and the pieces of a divided shared lecture are shared too, so they move in
 	// the same statement as the part they point at (the composite key is NO ACTION, checked at its end).
 	MoveSharedPartsTo(ctx context.Context, arg MoveSharedPartsToParams) (int64, error)
+	// Every assignment of the folded row to the surviving one. instance_part_id is unique, so this
+	// can never collide.
+	MoveTeacherAssignments(ctx context.Context, arg MoveTeacherAssignmentsParams) (int64, error)
+	// The rest of the folded row's competences, moved as they are.
+	MoveTeacherCompetences(ctx context.Context, arg MoveTeacherCompetencesParams) (int64, error)
 	// And what is left on the withdrawing cohort moves over. created_at stays: the entry is not new,
 	// and the wish screen sorts by it.
 	MoveWishesToInstance(ctx context.Context, arg MoveWishesToInstanceParams) error
@@ -2005,6 +2020,18 @@ type Querier interface {
 	// The subject group of a teacher row's module, for the guard on removing it. No row for an id that
 	// is not a teacher row.
 	TeacherCompetenceContext(ctx context.Context, id uuid.UUID) (TeacherCompetenceContextRow, error)
+	// Where a teacher ends up after following merged_into_id: itself when it is not merged.
+	// Bounded, so a cycle the constraints cannot rule out ends instead of looping.
+	TeacherMergeTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// The folds the source reports: a present teacher whose payload names, in merged_ids, the ids of
+	// accounts the ZPA merged into it.
+	//
+	// Only where both sides have a row here, the old one is not folded yet, and the old account is
+	// gone from the source — an id the source still lists is not one it merged away, whatever a
+	// stray merged_ids says. merged_ids is read as an array of numbers or of numeric strings; anything
+	// else in it is ignored rather than allowed to fail the night. Ordered, so that a run is
+	// repeatable; chains (A into B, B into C, in one night) are resolved by the caller.
+	TeacherMergesFromSource(ctx context.Context) ([]TeacherMergesFromSourceRow, error)
 	// Every teacher the examination office lists, with its id, for the export (zpaExport): keyed by
 	// the teacher row for an assignment to somebody without an account, and by the address for one
 	// to an account — an assignment names the account where there is one. Retired ones included,

@@ -468,6 +468,8 @@ type Teacher struct {
 	UpdatedAt            time.Time
 	Source               string
 	CreatedBy            uuid.NullUUID
+	MergedIntoID         uuid.NullUUID
+	MergedAt             pgtype.Timestamptz
 }
 
 type TimetableAssignmentNoteDone struct {

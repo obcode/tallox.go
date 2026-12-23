@@ -149,6 +149,13 @@ func (c *Catalogue) project(ctx context.Context, projectionID uuid.UUID) (counts
 	}
 	done.Teachers = int(teachers)
 
+	// After the teachers, because the account the source folded another one into may be new
+	// tonight; before the modules, because the responsibility moves along.
+	merged, err := mergeTeachers(ctx, q)
+	if err != nil {
+		return done, nil, err
+	}
+
 	frequencyPhrases, frequencyValues := domain.FrequencyPhraseMapping()
 	courseTypePhrases, courseTypeValues := domain.CourseTypePhraseMapping()
 	languagePhrases, languageValues := domain.LanguagePhraseMapping()
@@ -205,6 +212,13 @@ func (c *Catalogue) project(ctx context.Context, projectionID uuid.UUID) (counts
 			Sample: sampleOf(adopted),
 		})
 	}
+	if len(merged) > 0 {
+		notes = append(notes, domain.CatalogueProjectionNote{
+			Code:   domain.NoteTeacherMerged,
+			Count:  len(merged),
+			Sample: sampleOf(merged),
+		})
+	}
 	for _, note := range notes {
 		if err := q.RecordCatalogueProjectionNote(ctx, RecordCatalogueProjectionNoteParams{
 			ProjectionID: projectionID,
@@ -220,6 +234,60 @@ func (c *Catalogue) project(ctx context.Context, projectionID uuid.UUID) (counts
 		return done, nil, fmt.Errorf("cannot commit: %w", err)
 	}
 	return done, notes, nil
+}
+
+// mergeTeachers follows the folds the source reports in merged_ids: everything that hangs off the
+// account that went away moves to the one it went into, and the old row stays, inactive, pointing
+// there. The ZPA is the authority on who a teacher is, so nobody is asked — the same footing as
+// taking over a row entered by hand under the same address.
+//
+// It returns "<old ref> → <surviving ref>" per fold, for the report. A chain within one night
+// (A into B, B into C) ends where the chain ends, whichever fold comes first.
+func mergeTeachers(ctx context.Context, q *Queries) ([]string, error) {
+	pairs, err := q.TeacherMergesFromSource(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the teachers the source merged: %w", err)
+	}
+	var merged []string
+	for _, p := range pairs {
+		into, err := q.TeacherMergeTarget(ctx, p.IntoID)
+		if err != nil {
+			return nil, fmt.Errorf("cannot follow the merge of teacher %d: %w", p.IntoRef, err)
+		}
+		if into == p.FromID {
+			// The surviving account was itself folded into this one: a cycle in the source's
+			// word, which this run does not settle.
+			continue
+		}
+		if _, err := q.MoveTeacherAssignments(ctx, MoveTeacherAssignmentsParams{
+			IntoID: into, FromID: p.FromID,
+		}); err != nil {
+			return nil, fmt.Errorf("cannot move the assignments of teacher %d: %w", p.FromRef, err)
+		}
+		if _, err := q.FoldTeacherCompetences(ctx, FoldTeacherCompetencesParams{
+			IntoID: into, FromID: p.FromID,
+		}); err != nil {
+			return nil, fmt.Errorf("cannot fold the competences of teacher %d: %w", p.FromRef, err)
+		}
+		if _, err := q.DropFoldedTeacherCompetences(ctx, DropFoldedTeacherCompetencesParams{
+			IntoID: into, FromID: p.FromID,
+		}); err != nil {
+			return nil, fmt.Errorf("cannot fold the competences of teacher %d: %w", p.FromRef, err)
+		}
+		if _, err := q.MoveTeacherCompetences(ctx, MoveTeacherCompetencesParams{
+			IntoID: into, FromID: p.FromID,
+		}); err != nil {
+			return nil, fmt.Errorf("cannot move the competences of teacher %d: %w", p.FromRef, err)
+		}
+		n, err := q.MarkTeacherMerged(ctx, MarkTeacherMergedParams{IntoID: into, FromID: p.FromID})
+		if err != nil {
+			return nil, fmt.Errorf("cannot mark teacher %d as merged: %w", p.FromRef, err)
+		}
+		if n > 0 {
+			merged = append(merged, fmt.Sprintf("%d → %d", p.FromRef, p.IntoRef))
+		}
+	}
+	return merged, nil
 }
 
 // noteRow is the shape all nine counting queries produce.

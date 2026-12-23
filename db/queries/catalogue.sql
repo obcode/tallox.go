@@ -252,11 +252,124 @@ SET mail                    = EXCLUDED.mail,
     is_lecturer_on_contract = EXCLUDED.is_lecturer_on_contract,
     is_honorary_professor   = EXCLUDED.is_honorary_professor,
     is_staff                = EXCLUDED.is_staff,
-    active                  = EXCLUDED.active,
+    -- A row folded into another one stays out of the lists, whatever the source still says
+    -- about the account that disappeared (see TeacherMergesFromSource).
+    active                  = EXCLUDED.active AND teacher.merged_into_id IS NULL,
     faculty                 = EXCLUDED.faculty,
     last_semester           = EXCLUDED.last_semester,
     retired_at              = EXCLUDED.retired_at,
     updated_at              = now();
+
+-- name: TeacherMergesFromSource :many
+-- The folds the source reports: a present teacher whose payload names, in merged_ids, the ids of
+-- accounts the ZPA merged into it.
+--
+-- Only where both sides have a row here, the old one is not folded yet, and the old account is
+-- gone from the source — an id the source still lists is not one it merged away, whatever a
+-- stray merged_ids says. merged_ids is read as an array of numbers or of numeric strings; anything
+-- else in it is ignored rather than allowed to fail the night. Ordered, so that a run is
+-- repeatable; chains (A into B, B into C, in one night) are resolved by the caller.
+SELECT o.zpa_id::bigint AS into_ref,
+       old.zpa_teacher_ref::bigint AS from_ref,
+       old.id AS from_id,
+       surviving.id AS into_id
+FROM zpa_object o
+CROSS JOIN LATERAL jsonb_array_elements_text(
+    CASE WHEN jsonb_typeof(o.payload -> 'merged_ids') = 'array'
+         THEN o.payload -> 'merged_ids' ELSE '[]'::jsonb END) AS m(ref)
+JOIN teacher surviving ON surviving.zpa_teacher_ref = o.zpa_id
+JOIN teacher old ON btrim(m.ref) ~ '^[0-9]{1,18}$'
+                AND old.zpa_teacher_ref = btrim(m.ref)::bigint
+WHERE o.kind = 'TEACHER'
+  AND o.gone_at IS NULL
+  AND old.id <> surviving.id
+  AND old.merged_into_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM zpa_object g
+                  WHERE g.kind = 'TEACHER' AND g.zpa_id = old.zpa_teacher_ref AND g.gone_at IS NULL)
+ORDER BY old.zpa_teacher_ref, o.zpa_id;
+
+-- name: TeacherMergeTarget :one
+-- Where a teacher ends up after following merged_into_id: itself when it is not merged.
+-- Bounded, so a cycle the constraints cannot rule out ends instead of looping.
+WITH RECURSIVE chain (id, merged_into_id, depth) AS (
+    SELECT t.id, t.merged_into_id, 0 FROM teacher t WHERE t.id = $1
+    UNION ALL
+    SELECT t.id, t.merged_into_id, c.depth + 1
+    FROM teacher t JOIN chain c ON t.id = c.merged_into_id
+    WHERE c.depth < 32
+)
+SELECT chain.id FROM chain WHERE chain.merged_into_id IS NULL LIMIT 1;
+
+-- name: MoveTeacherAssignments :execrows
+-- Every assignment of the folded row to the surviving one. instance_part_id is unique, so this
+-- can never collide.
+UPDATE assignment
+SET teacher_id = sqlc.arg(into_id)::uuid,
+    updated_at = now()
+WHERE teacher_id = sqlc.arg(from_id)::uuid;
+
+-- name: FoldTeacherCompetences :execrows
+-- Where both rows hold a competence for the same module, the surviving row keeps one: CAN_TEACH if
+-- either said so, and both notes when they differ (bounded like every note).
+UPDATE competence keep
+SET level = CASE WHEN 'CAN_TEACH' IN (keep.level, gone.level) THEN 'CAN_TEACH' ELSE keep.level END,
+    note = left(CASE
+                    WHEN gone.note = '' OR gone.note = keep.note THEN keep.note
+                    WHEN keep.note = '' THEN gone.note
+                    ELSE keep.note || ' · ' || gone.note
+                END, 500),
+    updated_at = now()
+FROM competence gone
+WHERE keep.teacher_id = sqlc.arg(into_id)::uuid
+  AND gone.teacher_id = sqlc.arg(from_id)::uuid
+  AND gone.module_id = keep.module_id;
+
+-- name: DropFoldedTeacherCompetences :execrows
+-- The folded row's competences that FoldTeacherCompetences took into the surviving row's.
+DELETE FROM competence gone
+WHERE gone.teacher_id = sqlc.arg(from_id)::uuid
+  AND EXISTS (SELECT 1 FROM competence keep
+              WHERE keep.teacher_id = sqlc.arg(into_id)::uuid AND keep.module_id = gone.module_id);
+
+-- name: MoveTeacherCompetences :execrows
+-- The rest of the folded row's competences, moved as they are.
+UPDATE competence
+SET teacher_id = sqlc.arg(into_id)::uuid,
+    updated_at = now()
+WHERE teacher_id = sqlc.arg(from_id)::uuid;
+
+-- name: MarkTeacherMerged :execrows
+-- The folded row: inactive, pointing at the surviving one. Who brought the person into Tallox by
+-- hand stays known on the surviving row when it has nobody of its own — the ZPA asks that person
+-- about the lecturer on contract, as after an adoption. The module responsibility moves along
+-- here too, though LinkModuleResponsibles re-derives it from the address later in the same run.
+WITH folded AS (
+    UPDATE teacher old
+    SET active         = false,
+        merged_into_id = sqlc.arg(into_id)::uuid,
+        merged_at      = now(),
+        updated_at     = now()
+    WHERE old.id = sqlc.arg(from_id)::uuid
+      AND old.merged_into_id IS NULL
+    RETURNING old.created_by
+), creator AS (
+    UPDATE teacher surviving
+    SET created_by = folded.created_by,
+        updated_at = now()
+    FROM folded
+    WHERE surviving.id = sqlc.arg(into_id)::uuid
+      AND surviving.created_by IS NULL
+      AND folded.created_by IS NOT NULL
+    RETURNING surviving.id
+), responsibility AS (
+    UPDATE module
+    SET responsible_teacher_id = sqlc.arg(into_id)::uuid,
+        updated_at             = now()
+    WHERE responsible_teacher_id = sqlc.arg(from_id)::uuid
+      AND EXISTS (SELECT 1 FROM folded)
+    RETURNING module.id
+)
+SELECT 1 FROM folded;
 
 -- name: LinkModuleResponsibles :execrows
 -- Connect each module to the person the source names as responsible for it.

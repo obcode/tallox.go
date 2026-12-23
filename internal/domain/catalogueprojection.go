@@ -86,6 +86,9 @@ const (
 	// NoteLocalTeacherAdopted is somebody entered by hand whom the source now lists under the
 	// same address. Merged into the existing row, so what was planned with it stays.
 	NoteLocalTeacherAdopted ProjectionNoteCode = "LOCAL_TEACHER_ADOPTED"
+	// NoteTeacherMerged is a teacher the source folded into another one: it names the old id in
+	// the surviving teacher's merged_ids. What hung off the old row moved to the surviving one.
+	NoteTeacherMerged ProjectionNoteCode = "TEACHER_MERGED"
 	// NoteDutyConflict is the alarm rather than a note. The grain of an offering rests on
 	// compulsory-or-elective being determined by module and regulations together; if the source
 	// ever contradicts that, the fold silently picks an answer and this says so.
@@ -105,6 +108,7 @@ func AllProjectionNoteCodes() []ProjectionNoteCode {
 		NoteModuleResponsibleUnknown,
 		NoteTeacherWithoutMail,
 		NoteLocalTeacherAdopted,
+		NoteTeacherMerged,
 		NoteFrequencyUnmapped,
 		NoteCourseTypeUnmapped,
 		NoteLanguageUnmapped,

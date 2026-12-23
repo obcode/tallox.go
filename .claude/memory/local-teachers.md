@@ -25,7 +25,7 @@ bleiben. Ohne diesen Schritt würde das Upsert an `teacher.mail UNIQUE` scheiter
 nächtliche Projektion mit ihm. Berichtet als `LOCAL_TEACHER_ADOPTED` (Ereignis dieses Laufs,
 kein Zustandszähler wie die anderen Befunde; Stichprobe = ZPA-ids, keine Adressen).
 
-**Bewusst offene Lücke:** steht eine Person schon im ZPA und *ändert* ihre Adresse auf die einer
+**Bewusst offene Lücke** (den Fall, dass das ZPA selbst zusammenführt, deckt seit 2026-12-23 der Abschnitt unten ab): steht eine Person schon im ZPA und *ändert* ihre Adresse auf die einer
 lokalen Zeile, übernimmt der Import nicht (`NOT EXISTS` auf die Referenz), und das Upsert scheitert
 am Unique-Index. Das ist dieselbe Fehlerklasse wie zwei ZPA-Lehrende, die Adressen tauschen, und
 das Zusammenführen hieße Zuteilungen umhängen — Sache eines Menschen.
@@ -49,3 +49,24 @@ das Zusammenführen hieße Zuteilungen umhängen — Sache eines Menschen.
 - **`created_by` ohne Fremdschlüssel**: `TestProjectingTeachersAdmitsNobody` verbietet jeden FK von
   `teacher` auf `person`, weil die Verknüpfung die Adresse ist.
 - Namen als Nachname/Vorname, ohne Komma (das trennt in `short_name`); `PlainName` dreht sie.
+
+## Zusammenführen, wenn das ZPA zusammenführt (seit 2026-12-23)
+
+Manchmal legt das ZPA für eine neue Lehrperson ein Konto an, obwohl sie schon eines hatte, und
+führt die beiden später zusammen: die neuere Id verschwindet aus `rest/teachers`, und das
+verbleibende Konto nennt sie in `merged_ids`. Das ZPA ist Maßstab für die Identität, deshalb folgt
+die Projektion dem **ohne Rückfrage** (Migration `20261223100000_teacher_merge.sql`,
+`mergeTeachers` in `store/catalogue.go`, direkt nach `ProjectTeachers`):
+
+- Paare nur, wenn die alte Id in der Quelle **weg** ist und beide Seiten eine Zeile haben;
+  `merged_ids` darf Zahlen oder Ziffern-Strings enthalten, alles andere wird ignoriert.
+- Zuteilungen und Kompetenzen wandern zur verbleibenden Zeile; Kompetenz am selben Modul wird
+  zusammengefasst (CAN_TEACH gewinnt, Notizen aneinander). `created_by` geht mit, wenn die
+  verbleibende Zeile keinen hat — wie bei der Übernahme.
+- Die alte Zeile bleibt: `active = false`, `merged_into_id`, `merged_at`. Inaktiv hält sie das
+  Upsert in `ProjectTeachers`, **kein CHECK** — das alte Image würde sonst nach einem Rollback die
+  ganze Projektion scheitern lassen.
+- Berichtet als `TEACHER_MERGED`, Stichprobe `"<alt> → <bleibt>"`.
+
+Der Nebenfall — von Hand angelegt, nie übernommen, im ZPA mit anderer Adresse — bleibt offen; dafür
+war ein Angebot mit Namensvergleich skizziert (#81 auf dem Tracker).
